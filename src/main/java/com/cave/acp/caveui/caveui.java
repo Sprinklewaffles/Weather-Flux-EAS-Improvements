@@ -1,5 +1,6 @@
 package com.cave.acp.caveui;
 
+import com.cave.acp.caveui.button.WarnGenBtn;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -13,6 +14,18 @@ public class caveui extends Screen {
     @Override
     protected void init() {
         super.init();
+
+        addRenderableWidget(
+                new WarnGenBtn(
+                        (this.width - 50) / 2,
+                        50,
+                        50,
+                        20,
+                        button -> {
+                            System.out.println("Clicked");
+                        }
+                )
+        );
     }
 
     @Override
@@ -23,8 +36,8 @@ public class caveui extends Screen {
 
         graphics.drawCenteredString(
                 this.font,
-                "Cave UI",
-                this.width /2,
+                "AWIPS CAVE",
+                this.width / 2,
                 20,
                 0xFFFFFF
         );
