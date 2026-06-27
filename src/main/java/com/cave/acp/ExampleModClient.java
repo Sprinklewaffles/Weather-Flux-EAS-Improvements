@@ -25,7 +25,6 @@ public class ExampleModClient {
     @SubscribeEvent
     static void onClientSetup(FMLClientSetupEvent event) {
         // Some client setup code
-        AwipsCavePlugin.LOGGER.info("HELLO FROM CLIENT SETUP");
-        AwipsCavePlugin.LOGGER.info("MINECRAFT NAME >> {}", Minecraft.getInstance().getUser().getName());
+        AwipsCavePlugin.LOGGER.info("Client started");
     }
 }
