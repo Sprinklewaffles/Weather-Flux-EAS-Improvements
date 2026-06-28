@@ -25,7 +25,81 @@ public class caveui extends Screen {
     private static final int BAR_BORDER    = 0xFF999999;
 
     private static final int MENU_PADDING   = 4;
-    private static final int DROPDOWN_ITEMS = 10;
+
+    private static final String[][] MENU_ITEMS = {
+
+            // CAVE
+            {
+                    "About CAVE",
+                    "-",
+                    "Exit"
+            },
+
+            // File
+            {
+                    "New Display",
+                    "Open Bundle...",
+                    "Save Bundle",
+                    "Save Bundle As...",
+                    "-",
+                    "Print...",
+                    "-",
+                    "Exit"
+            },
+
+            // View
+            {
+                    "Bundle Explorer",
+                    "Procedure Explorer",
+                    "Resource Manager",
+                    "Color Bar Editor",
+                    "Timeline",
+                    "Legend",
+                    "Status Bar"
+            },
+
+            // Options
+            {
+                    "Preferences...",
+                    "Localization",
+                    "Performance"
+            },
+
+            // Tools
+            {
+                    "WarnGen",
+                    "NSharp",
+                    "Product Browser",
+                    "Text Workstation",
+                    "Graph Editor"
+            },
+
+            // Models
+            {
+                    "GFS",
+                    "NAM",
+                    "HRRR",
+                    "RAP",
+                    "ECMWF",
+                    "HRDPS"
+            },
+
+            // Radar
+            {
+                    "LOCAL"
+            },
+
+            // Maps
+            {
+                    "Political",
+                    "County",
+                    "States",
+                    "Highways",
+                    "Cities",
+                    "Rivers",
+                    "Topography"
+            }
+    };
 
     private int wgScreenX, wgScreenY, wgScreenW, wgScreenH;
 
@@ -44,7 +118,17 @@ public class caveui extends Screen {
     }
     private int menuW(int i)  { return this.font.width(MENU_LABELS[i]) + MENU_PADDING * 2; }
     private int dropItemH()   { return this.font.lineHeight + 3; }
-    private int dropW()       { return (int)(this.width * 0.12f / MENU_SCALE); }
+    private int dropW(int menu) {
+        int widest = 80;
+
+        for (String item : MENU_ITEMS[menu]) {
+            if (!item.equals("-")) {
+                widest = Math.max(widest, this.font.width(item) + 16);
+            }
+        }
+
+        return widest;
+    }
 
     private int toolbarH()       { return this.font.lineHeight + 8; }
     private int toolbarHScreen() { return (int)(toolbarH() * TOOLBAR_SCALE); }
@@ -65,6 +149,7 @@ public class caveui extends Screen {
         super.render(graphics, mouseX, mouseY, partialTick);
         renderMenuBar(graphics, mouseX, mouseY);
         renderToolbar(graphics, mouseX, mouseY);
+        renderDropdown(graphics, mouseX, mouseY);
     }
 
     private void renderMenuBar(GuiGraphics g, int mouseX, int mouseY) {
@@ -86,25 +171,75 @@ public class caveui extends Screen {
 
             if (isOpen || hovered) g.fill(lx, 0, lx + lw, bh, HOVER_GRAY);
             g.drawString(this.font, MENU_LABELS[i], lx + MENU_PADDING, 2, TEXT_NORMAL, false);
+        }
 
-            if (isOpen) {
-                int dw = dropW(), dih = dropItemH();
-                int dy = bh, dh = DROPDOWN_ITEMS * dih + 4;
+        g.pose().popPose();
+    }
 
-                g.fill(lx + 2, dy + 2, lx + dw + 2, dy + dh + 2, 0x88000000);
-                g.fill(lx, dy, lx + dw, dy + dh, BAR_BG);
-                g.fill(lx, dy, lx + dw, dy + 1, BAR_BORDER);
-                g.fill(lx, dy, lx + 1, dy + dh, BAR_BORDER);
-                g.fill(lx + dw - 1, dy, lx + dw, dy + dh, 0xFF666666);
-                g.fill(lx, dy + dh - 1, lx + dw, dy + dh, 0xFF666666);
+    private void renderDropdown(GuiGraphics g, int mouseX, int mouseY) {
+        if (openMenu < 0)
+            return;
 
-                for (int j = 0; j < DROPDOWN_ITEMS; j++) {
-                    int iy = dy + 2 + j * dih;
-                    boolean ih = mx >= lx && mx < lx + dw && my >= iy && my < iy + dih;
-                    if (ih) g.fill(lx + 1, iy, lx + dw - 1, iy + dih, HOVER_GRAY);
-                    g.drawString(this.font, "----------", lx + 4, iy + 1, TEXT_NORMAL, false);
-                }
+        double mx = toMenuSX(mouseX);
+        double my = toMenuSY(mouseY);
+
+        int bh = menuBarH();
+
+        g.pose().pushPose();
+        g.pose().scale(MENU_SCALE, MENU_SCALE, 1f);
+
+        int lx = menuX(openMenu);
+        int dw = dropW(openMenu);
+        int dih = dropItemH();
+        int dy = bh;
+        int dh = MENU_ITEMS[openMenu].length * dih + 4;
+
+        // Shadow
+        g.fill(lx + 2, dy + 2, lx + dw + 2, dy + dh + 2, 0x88000000);
+
+        // Background
+        g.fill(lx, dy, lx + dw, dy + dh, BAR_BG);
+
+        // Border
+        g.fill(lx, dy, lx + dw, dy + 1, BAR_BORDER);
+        g.fill(lx, dy, lx + 1, dy + dh, BAR_BORDER);
+        g.fill(lx + dw - 1, dy, lx + dw, dy + dh, BAR_BORDER);
+        g.fill(lx, dy + dh - 1, lx + dw, dy + dh, BAR_BORDER);
+
+        for (int j = 0; j < MENU_ITEMS[openMenu].length; j++) {
+
+            String item = MENU_ITEMS[openMenu][j];
+            int iy = dy + 2 + j * dih;
+
+            if (item.equals("-")) {
+                g.fill(
+                        lx + 4,
+                        iy + dih / 2,
+                        lx + dw - 4,
+                        iy + dih / 2 + 1,
+                        BAR_BORDER
+                );
+                continue;
             }
+
+            boolean hover =
+                    mx >= lx &&
+                            mx < lx + dw &&
+                            my >= iy &&
+                            my < iy + dih;
+
+            if (hover) {
+                g.fill(lx + 1, iy, lx + dw - 1, iy + dih, HOVER_BLUE);
+            }
+
+            g.drawString(
+                    this.font,
+                    item,
+                    lx + 6,
+                    iy + 1,
+                    TEXT_NORMAL,
+                    false
+            );
         }
 
         g.pose().popPose();
@@ -228,18 +363,76 @@ public class caveui extends Screen {
         }
 
         if (openMenu >= 0) {
-            int lx = menuX(openMenu), dw = dropW(), dih = dropItemH();
-            int dy = bh, dh = DROPDOWN_ITEMS * dih + 4;
+            int lx = menuX(openMenu);
+            int dw = dropW(openMenu);
+            int dih = dropItemH();
+            int dy = bh;
+            int dh = MENU_ITEMS[openMenu].length * dih + 4;
+
+            // Click inside the dropdown
             if (mmx >= lx && mmx < lx + dw && mmy >= dy && mmy < dy + dh) {
-                openMenu = -1; return true;
+
+                int index = (int)((mmy - dy - 2) / dih);
+
+                if (index >= 0 && index < MENU_ITEMS[openMenu].length) {
+
+                    String item = MENU_ITEMS[openMenu][index];
+
+                    if (!item.equals("-")) {
+                        assert minecraft != null;
+
+                        // CAVE
+                        if (openMenu == 0) {
+                            // CAVE -> Exit
+                            if (item.equals("Exit")) {
+                                this.minecraft.setScreen(null);
+                                return true;
+                            }
+                            // CAVE -> About CAVE
+                            if (item.equals("About CAVE")) {
+                                minecraft.setScreen(new AboutScreen(this));
+                                return true;
+                            }
+                        // File
+                        } else if (openMenu == 1)  {
+                            // File -> Exit
+                            if (item.equals("Exit")) {
+                                this.minecraft.setScreen(null);
+                            } else {
+                                minecraft.setScreen(new ComingSoonScreen(this));
+                            }
+                            return true;
+                        } else {
+                            minecraft.setScreen(new ComingSoonScreen(this));
+                            return true;
+                        }
+                    }
+                }
+
+                openMenu = -1;
+                return true;
             }
+
+            // Click on another menu title
+            if (mmy < bh) {
+                for (int i = 0; i < MENU_LABELS.length; i++) {
+                    if (mmx >= menuX(i) && mmx < menuX(i) + menuW(i)) {
+                        openMenu = i;
+                        return true;
+                    }
+                }
+            }
+
+            // Click anywhere else: close menu and consume the click
             openMenu = -1;
+            return true;
         }
 
         // WarnGen click
         if (mouseX >= wgScreenX && mouseX < wgScreenX + wgScreenW
                 && mouseY >= wgScreenY && mouseY < wgScreenY + wgScreenH) {
-            System.out.println("WarnGen clicked");
+            assert minecraft != null;
+            minecraft.setScreen(new ComingSoonScreen(this));
             return true;
         }
 
