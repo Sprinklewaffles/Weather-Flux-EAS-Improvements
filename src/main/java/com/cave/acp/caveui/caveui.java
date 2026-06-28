@@ -1,6 +1,5 @@
 package com.cave.acp.caveui;
 
-// change removed WarnGenBtn import
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -8,19 +7,15 @@ import org.jetbrains.annotations.NotNull;
 
 public class caveui extends Screen {
 
-    // change new state for menu tracking
     private int openMenu = -1;
 
-    // change added menu labels
     private static final String[] MENU_LABELS = {
             "CAVE", "File", "View", "Options", "Tools", "Models", "Radar", "Maps"
     };
 
-    // change added scaling constants
     private static final float MENU_SCALE    = 0.6f;
     private static final float TOOLBAR_SCALE = 0.8f;
 
-    // change added color constants
     private static final int BAR_BG        = 0xFFECECEC;
     private static final int HOVER_GRAY    = 0xFFCDCDCD;
     private static final int HOVER_BLUE    = 0xFFB8D4F0;
@@ -29,18 +24,15 @@ public class caveui extends Screen {
     private static final int TEXT_GRAY     = 0xFF888888;
     private static final int BAR_BORDER    = 0xFF999999;
 
-    // change added layout constants
     private static final int MENU_PADDING   = 4;
     private static final int DROPDOWN_ITEMS = 10;
 
-    // change added WarnGen button screen bounds
     private int wgScreenX, wgScreenY, wgScreenW, wgScreenH;
 
     public caveui() {
         super(Component.literal("Cave UI"));
     }
 
-    // change added helper methods for menu/toolbar sizing
     private int menuBarH()       { return this.font.lineHeight + 4; }
     private int menuBarHScreen() { return (int)(menuBarH() * MENU_SCALE); }
 
@@ -57,7 +49,6 @@ public class caveui extends Screen {
     private int toolbarH()       { return this.font.lineHeight + 8; }
     private int toolbarHScreen() { return (int)(toolbarH() * TOOLBAR_SCALE); }
 
-    // change added coordinate scaling helpers
     private double toMenuSX(double sx)    { return sx / MENU_SCALE; }
     private double toMenuSY(double sy)    { return sy / MENU_SCALE; }
     private double toToolbarSX(double sx) { return sx / TOOLBAR_SCALE; }
@@ -66,19 +57,16 @@ public class caveui extends Screen {
     @Override
     protected void init() {
         super.init();
-        // change removed WarnGenBtn widget creation
     }
 
     @Override
     public void render(@NotNull GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // change replaced background + text with full custom UI rendering
         graphics.fill(0, 0, this.width, this.height, 0xFF000000);
         super.render(graphics, mouseX, mouseY, partialTick);
         renderMenuBar(graphics, mouseX, mouseY);
         renderToolbar(graphics, mouseX, mouseY);
     }
 
-    // change added full menu bar rendering system
     private void renderMenuBar(GuiGraphics g, int mouseX, int mouseY) {
         double mx = toMenuSX(mouseX);
         double my = toMenuSY(mouseY);
@@ -105,6 +93,10 @@ public class caveui extends Screen {
 
                 g.fill(lx + 2, dy + 2, lx + dw + 2, dy + dh + 2, 0x88000000);
                 g.fill(lx, dy, lx + dw, dy + dh, BAR_BG);
+                g.fill(lx, dy, lx + dw, dy + 1, BAR_BORDER);
+                g.fill(lx, dy, lx + 1, dy + dh, BAR_BORDER);
+                g.fill(lx + dw - 1, dy, lx + dw, dy + dh, 0xFF666666);
+                g.fill(lx, dy + dh - 1, lx + dw, dy + dh, 0xFF666666);
 
                 for (int j = 0; j < DROPDOWN_ITEMS; j++) {
                     int iy = dy + 2 + j * dih;
@@ -118,7 +110,6 @@ public class caveui extends Screen {
         g.pose().popPose();
     }
 
-    // change added toolbar rendering system
     private void renderToolbar(GuiGraphics g, int mouseX, int mouseY) {
         double mx = toToolbarSX(mouseX);
         double my = toToolbarSY(mouseY);
@@ -132,30 +123,74 @@ public class caveui extends Screen {
         g.pose().scale(TOOLBAR_SCALE, TOOLBAR_SCALE, 1f);
 
         g.fill(0, tbY, sw, tbY + th, BAR_BG);
+        g.fill(0, tbY + th - 1, sw, tbY + th, BAR_BORDER);
 
         int tx = 4;
 
-        // change new toolbar buttons + layout system
-        tx = drawToolbarBtn(g, "WORLD \u25BE", tx, tbY, th, ty, mx, my);
+        // WORLD dropdown
+        tx = drawToolbarBtn(g, "WORLD \u25BE", tx, tbY, th, ty, mx, my); tx += 4;
+        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER); tx += 5;
 
-        // change WarnGen drawing logic (replaces old button widget)
+        // Log 1050-150 — grayed out, unclickable
+        g.drawString(this.font, "Log 1050-150", tx, ty, TEXT_GRAY, false);
+        tx += this.font.width("Log 1050-150") + 8;
+        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER); tx += 5;
+
+        // Valid time seq
+        tx = drawToolbarBtn(g, "Valid time seq \u25BE", tx, tbY, th, ty, mx, my); tx += 4;
+        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER); tx += 5;
+
+        // Clear
+        tx = drawToolbarBtn(g, "\u00B7 Clear", tx, tbY, th, ty, mx, my); tx += 6;
+
+        // Playback controls
+        tx = drawToolbarBtn(g, "\u25C0\u25C0", tx, tbY, th, ty, mx, my); tx += 2;
+        tx = drawToolbarBtn(g, "\u25C0",       tx, tbY, th, ty, mx, my); tx += 2;
+        tx = drawToolbarBtn(g, "\u25B6",       tx, tbY, th, ty, mx, my); tx += 2;
+        tx = drawToolbarBtn(g, "\u25B6\u25B6", tx, tbY, th, ty, mx, my); tx += 6;
+        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER); tx += 5;
+
+        // Frames + Mag — clickable
+        tx = drawToolbarBtn(g, "Frames: 12", tx, tbY, th, ty, mx, my); tx += 8;
+        tx = drawToolbarBtn(g, "Mag: 1.0",   tx, tbY, th, ty, mx, my); tx += 8;
+        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER); tx += 5;
+
+        // WarnGen — always yellow, cyan border on hover
         int wgW = this.font.width("WarnGen") + 8;
         int wgH = th - 4;
         int wgY = tbY + 2;
+        boolean wgHov = mx >= tx && mx < tx + wgW && my >= wgY && my < wgY + wgH;
 
         g.fill(tx, wgY, tx + wgW, wgY + wgH, 0xFFFFFF00);
         g.drawString(this.font, "WarnGen", tx + 4, wgY + (wgH - this.font.lineHeight) / 2, 0xFF000000, false);
 
-        // change store clickable bounds
+        if (wgHov) {
+            // Subtle cyan outline around the button
+            g.fill(tx - 2, wgY - 2, tx + wgW + 2, wgY - 1,          0xFF00CCCC);
+            g.fill(tx - 2, wgY + wgH + 1, tx + wgW + 2, wgY + wgH + 2, 0xFF00CCCC);
+            g.fill(tx - 2, wgY - 2, tx - 1, wgY + wgH + 2,          0xFF00CCCC);
+            g.fill(tx + wgW + 1, wgY - 2, tx + wgW + 2, wgY + wgH + 2, 0xFF00CCCC);
+        }
+
+        // Store screen coords for click detection
         wgScreenX = (int)(tx * TOOLBAR_SCALE);
         wgScreenY = (int)(wgY * TOOLBAR_SCALE);
         wgScreenW = (int)(wgW * TOOLBAR_SCALE);
         wgScreenH = (int)(wgH * TOOLBAR_SCALE);
 
+        tx += wgW + 6;
+        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER); tx += 5;
+
+        // Nsharp
+        tx = drawToolbarBtn(g, "\u226B Nsharp", tx, tbY, th, ty, mx, my); tx += 6;
+        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER); tx += 5;
+
+        // Browser
+        drawToolbarBtn(g, "+ Browser", tx, tbY, th, ty, mx, my);
+
         g.pose().popPose();
     }
 
-    // change helper method for toolbar buttons
     private int drawToolbarBtn(GuiGraphics g, String label, int x, int tbY, int th, int ty,
                                double mx, double my) {
         int w = this.font.width(label) + 4;
@@ -167,7 +202,6 @@ public class caveui extends Screen {
         return x + w;
     }
 
-    // change added menu hover logic
     @Override
     public void mouseMoved(double mouseX, double mouseY) {
         if (openMenu >= 0 && toMenuSY(mouseY) < menuBarH()) {
@@ -179,7 +213,6 @@ public class caveui extends Screen {
         super.mouseMoved(mouseX, mouseY);
     }
 
-    // change replaced click handler to support menus + WarnGen hitbox
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         double mmx = toMenuSX(mouseX), mmy = toMenuSY(mouseY);
@@ -194,7 +227,16 @@ public class caveui extends Screen {
             }
         }
 
-        // change WarnGen click handling
+        if (openMenu >= 0) {
+            int lx = menuX(openMenu), dw = dropW(), dih = dropItemH();
+            int dy = bh, dh = DROPDOWN_ITEMS * dih + 4;
+            if (mmx >= lx && mmx < lx + dw && mmy >= dy && mmy < dy + dh) {
+                openMenu = -1; return true;
+            }
+            openMenu = -1;
+        }
+
+        // WarnGen click
         if (mouseX >= wgScreenX && mouseX < wgScreenX + wgScreenW
                 && mouseY >= wgScreenY && mouseY < wgScreenY + wgScreenH) {
             System.out.println("WarnGen clicked");
