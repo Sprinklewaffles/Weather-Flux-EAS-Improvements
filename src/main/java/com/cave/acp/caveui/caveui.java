@@ -48,7 +48,7 @@ public class caveui extends Screen {
     private static final int LIST_SEL    = 0xFF3B78D4; // lighter blue selection
 
     // ── Panel dimensions (scaled units) ──────────────────
-    private static final int PANEL_W = 248;
+    private static final int PANEL_W = 280;
     private static final int TITLE_H = 14;
 
     // ── Basis items ───────────────────────────────────────
@@ -370,7 +370,7 @@ public class caveui extends Screen {
         plEditY2 = editBaseY + (fh() + 2) * 2 + 4 - oy;
         drawRadio(g, cx + EDIT_X + 4, editBaseY + (fh() + 2) * 2 + 4, editType == 2, "Box and Track");
 
-        cy += fh() + 4;
+        cy += fh() + 14;
 
         // Separator
         g.fill(ox + 2, cy, ox + PANEL_W - 2, cy + 1, PANEL_SEP); cy += 4;
@@ -384,9 +384,9 @@ public class caveui extends Screen {
 
         // Redraw box
         g.drawString(this.font, "Redraw Box on Screen from:", cx, cy, TEXT_NORMAL, false); cy += fh() + 2;
-        flatBtn(g, cx, cy, 30, 11, "Track");
-        flatBtn(g, cx + 34, cy, this.font.width("Warned/Hatched Area") + 8, 11, "Warned/Hatched Area");
-        flatBtn(g, cx + 34 + this.font.width("Warned/Hatched Area") + 12, cy, this.font.width("Preset Threat Area") + 8, 11, "Preset Threat Area");
+        flatBtn(g, cx, cy, 35, 11, "Track");
+        flatBtn(g, cx + 39, cy, this.font.width("Warned/Hatched Area") + 8, 11, "Warned/Hatched Area");
+        flatBtn(g, cx + 39 + this.font.width("Warned/Hatched Area") + 12, cy, this.font.width("Preset Threat Area") + 8, 11, "Preset Threat Area");
         cy += 14;
         plWarnedCheckY = cy - oy;
         drawCheckbox(g, cx + 2, cy, warnedAreaVisible, "Warned Area Visible"); cy += fh() + 4;
@@ -411,8 +411,8 @@ public class caveui extends Screen {
 
         // Time Range
         g.drawString(this.font, "Time Range", cx, cy, TEXT_NORMAL, false); cy += fh() + 2;
-        flatBtn(g, cx, cy, 38, 11, "30 min \u25BE");
-        g.drawString(this.font, "17:51  to  18:21", cx + 42, cy + 1, TEXT_GRAY, false); cy += 14;
+        flatBtn(g, cx, cy, 43, 11, "30 min \u25BE");
+        g.drawString(this.font, "", cx + 42, cy + 1, TEXT_GRAY, false); cy += 14;
 
         // Separator
         g.fill(ox + 2, cy, ox + PANEL_W - 2, cy + 1, PANEL_SEP); cy += 4;
@@ -604,9 +604,12 @@ public class caveui extends Screen {
                             if (item.equals("Exit"))       { minecraft.setScreen(new ConfirmExitScreen(this)); return true; }
                             if (item.equals("About CAVE")) { minecraft.setScreen(new AboutScreen(this));      return true; }
                         } else if (openMenu == 1) {
-                            if (item.equals("Exit")) minecraft.setScreen(new ConfirmExitScreen(this));
-                            else                     minecraft.setScreen(new ComingSoonScreen(this));
+                            if (item.equals("Exit"))         minecraft.setScreen(new ConfirmExitScreen(this));
+                            else                             minecraft.setScreen(new ComingSoonScreen(this));
                             return true;
+                        } else if (openMenu == 4) {
+                            if (item.equals("WarnGen"))    { warnGenOpen = !warnGenOpen; if (!dotPlaced) dotPlaced = true; return true; }
+                            else                             minecraft.setScreen(new ComingSoonScreen(this));
                         } else {
                             minecraft.setScreen(new ComingSoonScreen(this)); return true;
                         }
