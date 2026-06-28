@@ -385,7 +385,7 @@ public class caveui extends Screen {
                         if (openMenu == 0) {
                             // CAVE -> Exit
                             if (item.equals("Exit")) {
-                                this.minecraft.setScreen(null);
+                                minecraft.setScreen(new ConfirmExitScreen(this));
                                 return true;
                             }
                             // CAVE -> About CAVE
@@ -397,7 +397,7 @@ public class caveui extends Screen {
                         } else if (openMenu == 1)  {
                             // File -> Exit
                             if (item.equals("Exit")) {
-                                this.minecraft.setScreen(null);
+                                minecraft.setScreen(new ConfirmExitScreen(this));
                             } else {
                                 minecraft.setScreen(new ComingSoonScreen(this));
                             }

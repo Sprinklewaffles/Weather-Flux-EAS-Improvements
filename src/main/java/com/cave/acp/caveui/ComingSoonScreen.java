@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 public class ComingSoonScreen extends Screen {
 
     private final Screen parent;
+    private int okX, okY, okW = 70, okH = 20;
 
     public ComingSoonScreen(Screen parent) {
         super(Component.literal("Coming Soon"));
@@ -14,20 +15,22 @@ public class ComingSoonScreen extends Screen {
     }
 
     @Override
-    protected void init() {
-        super.init();
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
 
-        addRenderableWidget(
-                net.minecraft.client.gui.components.Button.builder(
-                        Component.literal("OK"),
-                        b -> minecraft.setScreen(parent)
-                ).bounds(width / 2 - 40, height - 40, 80, 20).build()
-        );
+        if (mouseX >= okX &&
+                mouseX < okX + okW &&
+                mouseY >= okY &&
+                mouseY < okY + okH) {
+
+            minecraft.setScreen(parent);
+            return true;
+        }
+
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-
         renderBackground(graphics, mouseX, mouseY, partialTick);
 
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -50,6 +53,40 @@ public class ComingSoonScreen extends Screen {
         graphics.fill(x + boxW - 1, y, x + boxW, y + boxH, 0xFF777777);
         graphics.fill(x, y + boxH - 1, x + boxW, y + boxH, 0xFF777777);
 
+
+        okX = width / 2 - okW / 2;
+        okY = y + boxH - 35;
+
+        boolean hover =
+                mouseX >= okX &&
+                        mouseX < okX + okW &&
+                        mouseY >= okY &&
+                        mouseY < okY + okH;
+
+// Background
+        graphics.fill(
+                okX,
+                okY,
+                okX + okW,
+                okY + okH,
+                hover ? 0xFFB8D4F0 : 0xFFECECEC
+        );
+
+// Border
+        graphics.fill(okX, okY, okX + okW, okY + 1, 0xFF777777);
+        graphics.fill(okX, okY, okX + 1, okY + okH, 0xFF777777);
+        graphics.fill(okX + okW - 1, okY, okX + okW, okY + okH, 0xFF555555);
+        graphics.fill(okX, okY + okH - 1, okX + okW, okY + okH, 0xFF555555);
+
+// Text
+        graphics.drawCenteredString(
+                font,
+                "Close",
+                okX + okW / 2,
+                okY + (okH - font.lineHeight) / 2,
+                0xFF7C7C7C
+        );
+
         graphics.drawCenteredString(font,
                 "Coming Soon",
                 width / 2,
@@ -60,6 +97,7 @@ public class ComingSoonScreen extends Screen {
 
         graphics.drawString(font, "This item is coming soon.", x + 15, ty, 0xFF000000, false);
     }
+
 
     @Override
     public boolean isPauseScreen() {
