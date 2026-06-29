@@ -1,5 +1,6 @@
 package com.cave.acp.caveui;
 
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -7,7 +8,14 @@ import net.minecraft.network.chat.Component;
 public class ComingSoonScreen extends Screen {
 
     private final Screen parent;
-    private int okX, okY, okW = 70, okH = 20;
+
+    private static final int BOX_W = 420;
+    private static final int BOX_H = 160;
+    private static final int OK_W = 70;
+    private static final int OK_H = 20;
+
+    private int boxX, boxY;
+    private int okX, okY;
 
     public ComingSoonScreen(Screen parent) {
         super(Component.literal("Coming Soon"));
@@ -15,92 +23,41 @@ public class ComingSoonScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        this.renderBackground(graphics);
 
-        if (mouseX >= okX &&
-                mouseX < okX + okW &&
-                mouseY >= okY &&
-                mouseY < okY + okH) {
+        Font font = this.font;
+
+        boxX = (width - BOX_W) / 2;
+        boxY = (height - BOX_H) / 2;
+
+        CaveWindow.draw(graphics, font, boxX, boxY, BOX_W, BOX_H, "Coming Soon");
+        CaveWindow.drawCloseButton(graphics, font, boxX, boxY, BOX_W);
+
+        int ty = boxY + CaveWindow.TITLE_H + 24;
+        graphics.drawString(font,
+                "This item is coming soon.",
+                boxX + 15, ty, CaveWindow.TEXT, false);
+
+        okX = width / 2 - OK_W / 2;
+        okY = boxY + BOX_H - 35;
+
+        CaveWindow.drawButton(graphics, font, mouseX, mouseY,
+                okX, okY, OK_W, OK_H, "Close");
+    }
+
+    private void renderBackground(GuiGraphics graphics) {
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (CaveWindow.hitClose(mouseX, mouseY, boxX, boxY, BOX_W)
+                || CaveWindow.hit(mouseX, mouseY, okX, okY, OK_W, OK_H)) {
 
             minecraft.setScreen(parent);
             return true;
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
-    }
-
-    @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
-
-        super.render(graphics, mouseX, mouseY, partialTick);
-
-        int boxW = 420;
-        int boxH = 220;
-
-        int x = (width - boxW) / 2;
-        int y = (height - boxH) / 2;
-
-        // Shadow
-        graphics.fill(x + 3, y + 3, x + boxW + 3, y + boxH + 3, 0x80000000);
-
-        // Window
-        graphics.fill(x, y, x + boxW, y + boxH, 0xFFECECEC);
-
-        // Border
-        graphics.fill(x, y, x + boxW, y + 1, 0xFF777777);
-        graphics.fill(x, y, x + 1, y + boxH, 0xFF777777);
-        graphics.fill(x + boxW - 1, y, x + boxW, y + boxH, 0xFF777777);
-        graphics.fill(x, y + boxH - 1, x + boxW, y + boxH, 0xFF777777);
-
-
-        okX = width / 2 - okW / 2;
-        okY = y + boxH - 35;
-
-        boolean hover =
-                mouseX >= okX &&
-                        mouseX < okX + okW &&
-                        mouseY >= okY &&
-                        mouseY < okY + okH;
-
-// Background
-        graphics.fill(
-                okX,
-                okY,
-                okX + okW,
-                okY + okH,
-                hover ? 0xFFB8D4F0 : 0xFFECECEC
-        );
-
-// Border
-        graphics.fill(okX, okY, okX + okW, okY + 1, 0xFF777777);
-        graphics.fill(okX, okY, okX + 1, okY + okH, 0xFF777777);
-        graphics.fill(okX + okW - 1, okY, okX + okW, okY + okH, 0xFF555555);
-        graphics.fill(okX, okY + okH - 1, okX + okW, okY + okH, 0xFF555555);
-
-// Text
-        graphics.drawCenteredString(
-                font,
-                "Close",
-                okX + okW / 2,
-                okY + (okH - font.lineHeight) / 2,
-                0xFF7C7C7C
-        );
-
-        graphics.drawCenteredString(font,
-                "Coming Soon",
-                width / 2,
-                y + 12,
-                0xFF7C7C7C);
-
-        int ty = y + 40;
-
-        graphics.drawString(font, "This item is coming soon.", x + 15, ty, 0xFF000000, false);
-    }
-
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
     }
 }
