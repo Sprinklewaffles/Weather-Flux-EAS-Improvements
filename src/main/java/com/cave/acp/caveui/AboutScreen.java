@@ -1,124 +1,55 @@
-package com.cave.acp.caveui;
+package com.cave.acp;
 
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
 
-public class AboutScreen extends Screen {
+import com.mojang.logging.LogUtils;
 
-    private final Screen parent;
-    private int okX, okY, okW = 70, okH = 20;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.server.ServerStartingEvent;
 
-    public AboutScreen(Screen parent) {
-        super(Component.literal("About CAVE"));
-        this.parent = parent;
+// The value here should match an entry in the META-INF/neoforge.mods.toml file
+@Mod(AwipsCavePlugin.MOD_ID)
+public class AwipsCavePlugin {
+    public static final String MOD_ID = "awipscaveplugin";
+    public static final Logger LOGGER = LogUtils.getLogger();
+
+    // The constructor for the mod class is the first code that is run when your mod is loaded.
+    // FML will recognize some parameter types like IEventBus or ModContainer and pass them in automatically.
+    public AwipsCavePlugin(IEventBus modEventBus, ModContainer modContainer) {
+        // Register the commonSetup method for modloading
+        modEventBus.addListener(this::commonSetup);
+
+        // Register ourselves for server and other game events we are interested in.
+        // Note that this is necessary if and only if we want *this* class (ExampleMod) to respond directly to events.
+        // Do not add this line if there are no @SubscribeEvent-annotated functions in this class, like onServerStarting() below.
+        NeoForge.EVENT_BUS.register(this);
+
+        // Register the item to a creative tab
+        modEventBus.addListener(this::addCreative);
+
+        // Register our mod's ModConfigSpec so that FML can create and load the config file for us
+        modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
     }
 
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    private void commonSetup(FMLCommonSetupEvent event) {
 
-        if (mouseX >= okX &&
-                mouseX < okX + okW &&
-                mouseY >= okY &&
-                mouseY < okY + okH) {
-
-            minecraft.setScreen(parent);
-            return true;
-        }
-
-        return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
+    // Add the example block item to the building blocks tab
+    private void addCreative(BuildCreativeModeTabContentsEvent event) {
 
-        super.render(graphics, mouseX, mouseY, partialTick);
-
-        int boxW = 420;
-        int boxH = 220;
-
-        int x = (width - boxW) / 2;
-        int y = (height - boxH) / 2;
-
-        // Shadow
-        graphics.fill(x + 3, y + 3, x + boxW + 3, y + boxH + 3, 0x80000000);
-
-        // Window
-        graphics.fill(x, y, x + boxW, y + boxH, 0xFFECECEC);
-
-        // Border
-        graphics.fill(x, y, x + boxW, y + 1, 0xFF777777);
-        graphics.fill(x, y, x + 1, y + boxH, 0xFF777777);
-        graphics.fill(x + boxW - 1, y, x + boxW, y + boxH, 0xFF777777);
-        graphics.fill(x, y + boxH - 1, x + boxW, y + boxH, 0xFF777777);
-
-
-        okX = width / 2 - okW / 2;
-        okY = y + boxH - 35;
-
-        boolean hover =
-                mouseX >= okX &&
-                        mouseX < okX + okW &&
-                        mouseY >= okY &&
-                        mouseY < okY + okH;
-
-// Background
-        graphics.fill(
-                okX,
-                okY,
-                okX + okW,
-                okY + okH,
-                hover ? 0xFFB8D4F0 : 0xFFECECEC
-        );
-
-// Border
-        graphics.fill(okX, okY, okX + okW, okY + 1, 0xFF777777);
-        graphics.fill(okX, okY, okX + 1, okY + okH, 0xFF777777);
-        graphics.fill(okX + okW - 1, okY, okX + okW, okY + okH, 0xFF555555);
-        graphics.fill(okX, okY + okH - 1, okX + okW, okY + okH, 0xFF555555);
-
-// Text
-        graphics.drawCenteredString(
-                font,
-                "Close",
-                okX + okW / 2,
-                okY + (okH - font.lineHeight) / 2,
-                0xFF7C7C7C
-        );
-
-        graphics.drawCenteredString(font,
-                "About CAVE",
-                width / 2,
-                y + 12,
-                0xFF7C7C7C);
-
-        int ty = y + 40;
-
-        graphics.drawString(font, "CAVE (Common AWIPS Visualization Environment)", x + 15, ty, 0xFF000000, false);
-        ty += 16;
-
-        graphics.drawString(font, "This Minecraft interface is inspired by NOAA's", x + 15, ty, 0xFF000000, false);
-        ty += 12;
-
-        graphics.drawString(font, "AWIPS CAVE workstation used by meteorologists", x + 15, ty, 0xFF000000, false);
-        ty += 12;
-
-        graphics.drawString(font, "to analyze radar, satellite imagery, model data,", x + 15, ty, 0xFF000000, false);
-        ty += 12;
-
-        graphics.drawString(font, "surface observations, and issue weather warnings.", x + 15, ty, 0xFF000000, false);
-        ty += 20;
-
-        graphics.drawString(font, "AWIPS CAVE Plugin", x + 15, ty, 0xFF003366, false);
-        ty += 12;
-
-        graphics.drawString(font, "Version 0.0.1", x + 15, ty, 0xFF003366, false);
     }
 
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
+    // You can use SubscribeEvent and let the Event Bus discover methods to call
+    @SubscribeEvent
+    public void onServerStarting(ServerStartingEvent event) {
+        LOGGER.info("AWIPS CAVE Plugin loaded");
     }
 }
