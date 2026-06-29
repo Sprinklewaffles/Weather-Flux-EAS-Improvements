@@ -1,55 +1,88 @@
-package com.cave.acp;
+package com.cave.acp.caveui;
 
-import org.slf4j.Logger;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
-import com.mojang.logging.LogUtils;
+public class AboutScreen extends Screen {
 
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.config.ModConfig;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
-import net.neoforged.neoforge.event.server.ServerStartingEvent;
+    private final Screen parent;
 
-// The value here should match an entry in the META-INF/neoforge.mods.toml file
-@Mod(AwipsCavePlugin.MOD_ID)
-public class AwipsCavePlugin {
-    public static final String MOD_ID = "awipscaveplugin";
-    public static final Logger LOGGER = LogUtils.getLogger();
+    private static final int BOX_W = 420;
+    private static final int BOX_H = 220;
+    private static final int OK_W = 70;
+    private static final int OK_H = 20;
 
-    // The constructor for the mod class is the first code that is run when your mod is loaded.
-    // FML will recognize some parameter types like IEventBus or ModContainer and pass them in automatically.
-    public AwipsCavePlugin(IEventBus modEventBus, ModContainer modContainer) {
-        // Register the commonSetup method for modloading
-        modEventBus.addListener(this::commonSetup);
+    private int boxX, boxY;
+    private int okX, okY;
 
-        // Register ourselves for server and other game events we are interested in.
-        // Note that this is necessary if and only if we want *this* class (ExampleMod) to respond directly to events.
-        // Do not add this line if there are no @SubscribeEvent-annotated functions in this class, like onServerStarting() below.
-        NeoForge.EVENT_BUS.register(this);
-
-        // Register the item to a creative tab
-        modEventBus.addListener(this::addCreative);
-
-        // Register our mod's ModConfigSpec so that FML can create and load the config file for us
-        modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+    public AboutScreen(Screen parent) {
+        super(Component.literal("About CAVE"));
+        this.parent = parent;
     }
 
-    private void commonSetup(FMLCommonSetupEvent event) {
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        this.renderBackground(graphics);
 
+        Font font = this.font;
+
+        boxX = (width - BOX_W) / 2;
+        boxY = (height - BOX_H) / 2;
+
+        CaveWindow.draw(graphics, font, boxX, boxY, BOX_W, BOX_H, "About CAVE");
+        CaveWindow.drawCloseButton(graphics, font, boxX, boxY, BOX_W);
+
+        int ty = boxY + CaveWindow.TITLE_H + 22;
+
+        graphics.drawString(font,
+                "CAVE (Common AWIPS Visualization Environment)",
+                boxX + 15, ty, CaveWindow.TEXT, false);
+        ty += 16;
+
+        graphics.drawString(font,
+                "This Minecraft interface is inspired by NOAA's",
+                boxX + 15, ty, CaveWindow.TEXT, false);
+        ty += 12;
+
+        graphics.drawString(font,
+                "AWIPS CAVE workstation used by meteorologists",
+                boxX + 15, ty, CaveWindow.TEXT, false);
+        ty += 12;
+
+        graphics.drawString(font,
+                "to analyze radar, satellite imagery, model data,",
+                boxX + 15, ty, CaveWindow.TEXT, false);
+        ty += 12;
+
+        graphics.drawString(font,
+                "surface observations, and issue weather warnings.",
+                boxX + 15, ty, CaveWindow.TEXT, false);
+        ty += 20;
+
+        graphics.drawString(font, "AWIPS CAVE Plugin", boxX + 15, ty, 0xFF003366, false);
+        ty += 12;
+
+        graphics.drawString(font, "Version 0.0.1", boxX + 15, ty, 0xFF003366, false);
+
+        okX = width / 2 - OK_W / 2;
+        okY = boxY + BOX_H - 35;
+
+        CaveWindow.drawButton(graphics, font, mouseX, mouseY,
+                okX, okY, OK_W, OK_H, "Close");
     }
 
-    // Add the example block item to the building blocks tab
-    private void addCreative(BuildCreativeModeTabContentsEvent event) {
-
+    private void renderBackground(GuiGraphics graphics) {
     }
 
-    // You can use SubscribeEvent and let the Event Bus discover methods to call
-    @SubscribeEvent
-    public void onServerStarting(ServerStartingEvent event) {
-        LOGGER.info("AWIPS CAVE Plugin loaded");
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (CaveWindow.hitClose(mouseX, mouseY, boxX, boxY, BOX_W)
+                || CaveWindow.hit(mouseX, mouseY, okX, okY, OK_W, OK_H)) {
+            minecraft.setScreen(parent);
+            return true;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 }
