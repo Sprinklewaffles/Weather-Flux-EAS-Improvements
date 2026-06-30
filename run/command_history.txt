@@ -2,3 +2,6 @@
 /time set day
 /weather clear
 /cave loadui
+/kill @a
+/kill @e
+/cave loadui

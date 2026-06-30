@@ -6,22 +6,21 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
 
 public class caveui extends Screen {
-    private static final float MENU_SCALE = 0.6f;
+    private static final float MENU_SCALE    = 0.6f;
     private static final float TOOLBAR_SCALE = 0.8f;
 
-    private static final int BAR_BG = 0xFFECECEC;
-    private static final int HOVER_GRAY = 0xFFCDCDCD;
-    private static final int HOVER_BLUE = 0xFFB8D4F0;
-    private static final int HOVER_TXT = 0xFF000000;
+    private static final int BAR_BG      = 0xFFECECEC;
+    private static final int HOVER_GRAY  = 0xFFCDCDCD;
+    private static final int HOVER_BLUE  = 0xFFB8D4F0;
+    private static final int HOVER_TXT   = 0xFF000000;
     private static final int TEXT_NORMAL = 0xFF000000;
-    private static final int TEXT_GRAY = 0xFF888888;
-    private static final int BAR_BORDER = 0xFF999999;
+    private static final int TEXT_GRAY   = 0xFF888888;
+    private static final int BAR_BORDER  = 0xFF999999;
     private static final int MENU_PADDING = 4;
 
     private static final String[] MENU_LABELS = {
             "CAVE", "File", "View", "Options", "Tools", "Models", "Radar", "Maps"
     };
-
     private static final String[][] MENU_ITEMS = {
             { "About CAVE", "-", "Exit" },
             { "New Display", "Open Bundle...", "Save Bundle", "Save Bundle As...", "-", "Print...", "-", "Exit" },
@@ -40,67 +39,30 @@ public class caveui extends Screen {
         super(Component.literal("Cave UI"));
     }
 
-    private int menuBarH() {
-        return this.font.lineHeight + 4;
-    }
-
-    private int menuBarHScreen() {
-        return (int)(menuBarH() * MENU_SCALE);
-    }
-
-    private int toolbarH() {
-        return this.font.lineHeight + 8;
-    }
-
-    private int toolbarHScreen() {
-        return (int)(toolbarH() * TOOLBAR_SCALE);
-    }
-
-    private int fh() {
-        return this.font.lineHeight;
-    }
+    private int menuBarH()       { return this.font.lineHeight + 4; }
+    private int menuBarHScreen() { return (int)(menuBarH() * MENU_SCALE); }
+    private int toolbarH()       { return this.font.lineHeight + 8; }
+    private int toolbarHScreen() { return (int)(toolbarH() * TOOLBAR_SCALE); }
+    private int fh()             { return this.font.lineHeight; }
 
     private int menuX(int index) {
         int x = 2;
-        for (int i = 0; i < index; i++) {
+        for (int i = 0; i < index; i++)
             x += this.font.width(MENU_LABELS[i]) + MENU_PADDING * 2 + 2;
-        }
         return x;
     }
-
-    private int menuW(int index) {
-        return this.font.width(MENU_LABELS[index]) + MENU_PADDING * 2;
-    }
-
-    private int dropItemH() {
-        return this.font.lineHeight + 3;
-    }
-
+    private int menuW(int i) { return this.font.width(MENU_LABELS[i]) + MENU_PADDING * 2; }
+    private int dropItemH()  { return this.font.lineHeight + 3; }
     private int dropW(int menu) {
         int w = 80;
-        for (String item : MENU_ITEMS[menu]) {
-            if (!item.equals("-")) {
-                w = Math.max(w, this.font.width(item) + 16);
-            }
-        }
+        for (String item : MENU_ITEMS[menu])
+            if (!item.equals("-")) w = Math.max(w, this.font.width(item) + 16);
         return w;
     }
-
-    private double toMenuSX(double sx) {
-        return sx / MENU_SCALE;
-    }
-
-    private double toMenuSY(double sy) {
-        return sy / MENU_SCALE;
-    }
-
-    private double toToolbarSX(double sx) {
-        return sx / TOOLBAR_SCALE;
-    }
-
-    private double toToolbarSY(double sy) {
-        return sy / TOOLBAR_SCALE;
-    }
+    private double toMenuSX(double sx)    { return sx / MENU_SCALE; }
+    private double toMenuSY(double sy)    { return sy / MENU_SCALE; }
+    private double toToolbarSX(double sx) { return sx / TOOLBAR_SCALE; }
+    private double toToolbarSY(double sy) { return sy / TOOLBAR_SCALE; }
 
     @Override
     protected void init() {
@@ -119,187 +81,158 @@ public class caveui extends Screen {
     }
 
     private void renderMenuBar(GuiGraphics g, int mouseX, int mouseY) {
-        double mx = toMenuSX(mouseX);
-        double my = toMenuSY(mouseY);
-        int bh = menuBarH();
-        int sw = (int)(this.width / MENU_SCALE) + 1;
+        double mx = toMenuSX(mouseX), my = toMenuSY(mouseY);
+        int bh = menuBarH(), sw = (int)(this.width / MENU_SCALE) + 1;
 
         g.pose().pushPose();
         g.pose().scale(MENU_SCALE, MENU_SCALE, 1f);
         g.fill(0, 0, sw, bh, BAR_BG);
-        g.fill(0, bh - 1, sw, bh, BAR_BORDER);
-
+        g.fill(0, bh-1, sw, bh, BAR_BORDER);
         for (int i = 0; i < MENU_LABELS.length; i++) {
-            int lx = menuX(i);
-            int lw = menuW(i);
-            boolean isOpen = openMenu == i;
+            int lx = menuX(i), lw = menuW(i);
+            boolean isOpen  = openMenu == i;
             boolean hovered = my >= 0 && my < bh && mx >= lx && mx < lx + lw;
-            if (isOpen || hovered) {
-                g.fill(lx, 0, lx + lw, bh, HOVER_GRAY);
-            }
-            g.drawString(this.font, MENU_LABELS[i], lx + MENU_PADDING, 2, TEXT_NORMAL, false);
+            if (isOpen || hovered) g.fill(lx, 0, lx+lw, bh, HOVER_GRAY);
+            g.drawString(this.font, MENU_LABELS[i], lx+MENU_PADDING, 2, TEXT_NORMAL, false);
         }
         g.pose().popPose();
     }
 
     private void renderDropdown(GuiGraphics g, int mouseX, int mouseY) {
         if (openMenu < 0) return;
-
-        double mx = toMenuSX(mouseX);
-        double my = toMenuSY(mouseY);
+        double mx = toMenuSX(mouseX), my = toMenuSY(mouseY);
         int bh = menuBarH();
 
         g.pose().pushPose();
         g.pose().scale(MENU_SCALE, MENU_SCALE, 1f);
+        int lx = menuX(openMenu), dw = dropW(openMenu), dih = dropItemH();
+        int dy = bh, dh = MENU_ITEMS[openMenu].length * dih + 4;
 
-        int lx = menuX(openMenu);
-        int dw = dropW(openMenu);
-        int dih = dropItemH();
-        int dy = bh;
-        int dh = MENU_ITEMS[openMenu].length * dih + 4;
-
-        g.fill(lx + 2, dy + 2, lx + dw + 2, dy + dh + 2, 0x88000000);
-        g.fill(lx, dy, lx + dw, dy + dh, BAR_BG);
-        g.fill(lx, dy, lx + dw, dy + 1, BAR_BORDER);
-        g.fill(lx, dy, lx + 1, dy + dh, BAR_BORDER);
-        g.fill(lx + dw - 1, dy, lx + dw, dy + dh, BAR_BORDER);
-        g.fill(lx, dy + dh - 1, lx + dw, dy + dh, BAR_BORDER);
+        g.fill(lx+2,dy+2,lx+dw+2,dy+dh+2,0x88000000);
+        g.fill(lx,dy,lx+dw,dy+dh,BAR_BG);
+        g.fill(lx,dy,lx+dw,dy+1,BAR_BORDER);
+        g.fill(lx,dy,lx+1,dy+dh,BAR_BORDER);
+        g.fill(lx+dw-1,dy,lx+dw,dy+dh,BAR_BORDER);
+        g.fill(lx,dy+dh-1,lx+dw,dy+dh,BAR_BORDER);
 
         for (int j = 0; j < MENU_ITEMS[openMenu].length; j++) {
             String item = MENU_ITEMS[openMenu][j];
             int iy = dy + 2 + j * dih;
-            if (item.equals("-")) {
-                g.fill(lx + 4, iy + dih / 2, lx + dw - 4, iy + dih / 2 + 1, BAR_BORDER);
-                continue;
-            }
-
-            boolean hovered = mx >= lx && mx < lx + dw && my >= iy && my < iy + dih;
-            if (hovered) {
-                g.fill(lx + 1, iy, lx + dw - 1, iy + dih, HOVER_BLUE);
-            }
-            g.drawString(this.font, item, lx + 6, iy + 1, TEXT_NORMAL, false);
+            if (item.equals("-")) { g.fill(lx+4,iy+dih/2,lx+dw-4,iy+dih/2+1,BAR_BORDER); continue; }
+            boolean hov = mx>=lx && mx<lx+dw && my>=iy && my<iy+dih;
+            if (hov) g.fill(lx+1,iy,lx+dw-1,iy+dih,HOVER_BLUE);
+            g.drawString(this.font, item, lx+6, iy+1, TEXT_NORMAL, false);
         }
         g.pose().popPose();
     }
 
     private void renderToolbar(GuiGraphics g, int mouseX, int mouseY) {
-        double mx = toToolbarSX(mouseX);
-        double my = toToolbarSY(mouseY);
-        int th = toolbarH();
+        double mx = toToolbarSX(mouseX), my = toToolbarSY(mouseY);
+        int th  = toolbarH();
         int tbY = (int)(menuBarHScreen() / TOOLBAR_SCALE);
-        int sw = (int)(this.width / TOOLBAR_SCALE) + 1;
-        int ty = tbY + (th - fh()) / 2;
+        int sw  = (int)(this.width / TOOLBAR_SCALE) + 1;
+        int ty  = tbY + (th - fh()) / 2;
 
         g.pose().pushPose();
         g.pose().scale(TOOLBAR_SCALE, TOOLBAR_SCALE, 1f);
-        g.fill(0, tbY, sw, tbY + th, BAR_BG);
-        g.fill(0, tbY + th - 1, sw, tbY + th, BAR_BORDER);
+        g.fill(0, tbY, sw, tbY+th, BAR_BG);
+        g.fill(0, tbY+th-1, sw, tbY+th, BAR_BORDER);
 
         int tx = 4;
-        tx = drawToolbarBtn(g, "WORLD v", tx, tbY, th, ty, mx, my);
-        tx += 4;
-        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER);
-        tx += 5;
-        g.drawString(this.font, "Log 1050-150", tx, ty, TEXT_GRAY, false);
-        tx += this.font.width("Log 1050-150") + 8;
-        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER);
-        tx += 5;
-        tx = drawToolbarBtn(g, "Valid time seq v", tx, tbY, th, ty, mx, my);
-        tx += 4;
-        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER);
-        tx += 5;
-        tx = drawToolbarBtn(g, ". Clear", tx, tbY, th, ty, mx, my);
-        tx += 6;
-        tx = drawToolbarBtn(g, "<<", tx, tbY, th, ty, mx, my);
-        tx += 2;
-        tx = drawToolbarBtn(g, "<", tx, tbY, th, ty, mx, my);
-        tx += 2;
-        tx = drawToolbarBtn(g, ">", tx, tbY, th, ty, mx, my);
-        tx += 2;
-        tx = drawToolbarBtn(g, ">>", tx, tbY, th, ty, mx, my);
-        tx += 6;
-        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER);
-        tx += 5;
-        tx = drawToolbarBtn(g, "Frames: 12", tx, tbY, th, ty, mx, my);
-        tx += 8;
-        tx = drawToolbarBtn(g, "Mag: 1.0", tx, tbY, th, ty, mx, my);
-        tx += 8;
-        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER);
-        tx += 5;
+        tx = drawToolbarBtn(g,"WORLD \u25BE",tx,tbY,th,ty,mx,my); tx+=4;
+        divider(g,tx,tbY,th); tx+=6;
+        g.drawString(this.font,"Log 1050-150",tx,ty,TEXT_GRAY,false);
+        tx+=this.font.width("Log 1050-150")+8;
+        divider(g,tx,tbY,th); tx+=6;
+        tx=drawToolbarBtn(g,"Valid time seq \u25BE",tx,tbY,th,ty,mx,my); tx+=4;
+        divider(g,tx,tbY,th); tx+=6;
+        tx=drawToolbarBtn(g,"\u00B7 Clear",tx,tbY,th,ty,mx,my); tx+=6;
 
-        tx = warnGen.renderToolbarButton(g, this.font, tx, tbY, th, mx, my, TOOLBAR_SCALE);
+        // ── Frame navigation buttons ──────────────────────
+        // Store screen-space bounds for each button so WarnGen can check clicks
+        int[] btnTx = new int[4]; // tx positions in scaled space before drawing
+        String[] navLabels = { "\u25C0\u25C0", "\u25C0", "\u25B6", "\u25B6\u25B6" };
+        int[] btnW = new int[4];
+        for (int i = 0; i < 4; i++) {
+            btnTx[i] = tx;
+            btnW[i]  = this.font.width(navLabels[i]) + 4;
+            tx = drawToolbarBtn(g, navLabels[i], tx, tbY, th, ty, mx, my);
+            tx += 2;
+        }
+        tx += 4;
+        divider(g,tx,tbY,th); tx+=6;
 
-        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER);
-        tx += 5;
-        tx = drawToolbarBtn(g, ">> Nsharp", tx, tbY, th, ty, mx, my);
-        tx += 6;
-        g.fill(tx, tbY + 2, tx + 1, tbY + th - 2, BAR_BORDER);
-        tx += 5;
-        drawToolbarBtn(g, "+ Browser", tx, tbY, th, ty, mx, my);
+        // Register nav button bounds with WarnGen (convert from scaled → screen)
+        warnGen.setFrameNavBounds(
+                (int)(btnTx[0]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[0]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE),
+                (int)(btnTx[1]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[1]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE),
+                (int)(btnTx[2]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[2]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE),
+                (int)(btnTx[3]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[3]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE)
+        );
+
+        // Frames: X/Y (current/total)
+        String framesLabel = "Frames: " + warnGen.getCurrentFrame() + "/" + warnGen.getTotalFrames();
+        tx = drawToolbarBtn(g, framesLabel, tx, tbY, th, ty, mx, my); tx+=8;
+        tx = drawToolbarBtn(g,"Mag: 1.0",tx,tbY,th,ty,mx,my); tx+=8;
+        divider(g,tx,tbY,th); tx+=6;
+
+        tx = warnGen.renderToolbarButton(g,this.font,tx,tbY,th,mx,my,TOOLBAR_SCALE);
+        divider(g,tx,tbY,th); tx+=6;
+        tx = drawToolbarBtn(g,"\u226B Nsharp",tx,tbY,th,ty,mx,my); tx+=6;
+        divider(g,tx,tbY,th); tx+=6;
+        drawToolbarBtn(g,"+ Browser",tx,tbY,th,ty,mx,my);
+
         g.pose().popPose();
     }
 
     private int drawToolbarBtn(GuiGraphics g, String label, int x, int tbY, int th, int ty, double mx, double my) {
         int w = this.font.width(label) + 4;
-        if (mx >= x && mx < x + w && my >= tbY && my < tbY + th) {
-            g.fill(x, tbY + 1, x + w, tbY + th - 1, HOVER_BLUE);
-        }
-        g.drawString(this.font, label, x + 2, ty, HOVER_TXT, false);
+        if (mx>=x && mx<x+w && my>=tbY && my<tbY+th) g.fill(x,tbY+1,x+w,tbY+th-1,HOVER_BLUE);
+        g.drawString(this.font, label, x+2, ty, HOVER_TXT, false);
         return x + w;
+    }
+
+    private void divider(GuiGraphics g, int tx, int tbY, int th) {
+        g.fill(tx, tbY+2, tx+1, tbY+th-2, BAR_BORDER);
     }
 
     @Override
     public void mouseMoved(double mouseX, double mouseY) {
         if (openMenu >= 0 && toMenuSY(mouseY) < menuBarH()) {
             double mx = toMenuSX(mouseX);
-            for (int i = 0; i < MENU_LABELS.length; i++) {
-                if (mx >= menuX(i) && mx < menuX(i) + menuW(i)) {
-                    openMenu = i;
-                    return;
-                }
-            }
+            for (int i = 0; i < MENU_LABELS.length; i++)
+                if (mx>=menuX(i) && mx<menuX(i)+menuW(i)) { openMenu=i; return; }
         }
         super.mouseMoved(mouseX, mouseY);
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (warnGen.mouseClicked(this.font, mouseX, mouseY, this.width, this.height)) {
-            return true;
-        }
+        if (warnGen.mouseClicked(this.font, mouseX, mouseY, this.width, this.height)) return true;
 
-        double mmx = toMenuSX(mouseX);
-        double mmy = toMenuSY(mouseY);
+        double mmx = toMenuSX(mouseX), mmy = toMenuSY(mouseY);
         int bh = menuBarH();
 
         if (mmy < bh) {
             for (int i = 0; i < MENU_LABELS.length; i++) {
-                if (mmx >= menuX(i) && mmx < menuX(i) + menuW(i)) {
-                    openMenu = openMenu == i ? -1 : i;
-                    return true;
+                if (mmx>=menuX(i) && mmx<menuX(i)+menuW(i)) {
+                    openMenu = openMenu==i ? -1 : i; return true;
                 }
             }
         }
 
         if (openMenu >= 0) {
-            int lx = menuX(openMenu);
-            int dw = dropW(openMenu);
-            int dih = dropItemH();
-            int dy = bh;
-            int dh = MENU_ITEMS[openMenu].length * dih + 4;
-            if (mmx >= lx && mmx < lx + dw && mmy >= dy && mmy < dy + dh) {
-                int index = (int)((mmy - dy - 2) / dih);
-                if (index >= 0 && index < MENU_ITEMS[openMenu].length) {
-                    String item = MENU_ITEMS[openMenu][index];
-                    if (!item.equals("-")) {
-                        handleMenuItem(item);
-                    }
+            int lx=menuX(openMenu), dw=dropW(openMenu), dih=dropItemH();
+            int dy=bh, dh=MENU_ITEMS[openMenu].length*dih+4;
+            if (mmx>=lx && mmx<lx+dw && mmy>=dy && mmy<dy+dh) {
+                int index=(int)((mmy-dy-2)/dih);
+                if (index>=0 && index<MENU_ITEMS[openMenu].length) {
+                    String item=MENU_ITEMS[openMenu][index];
+                    if (!item.equals("-")) handleMenuItem(item);
                 }
-                openMenu = -1;
-                return true;
+                openMenu=-1; return true;
             }
-            openMenu = -1;
-            return true;
+            openMenu=-1; return true;
         }
 
         return super.mouseClicked(mouseX, mouseY, button);
@@ -307,37 +240,21 @@ public class caveui extends Screen {
 
     private void handleMenuItem(String item) {
         assert minecraft != null;
-        if (openMenu == 0) {
-            if (item.equals("Exit")) {
-                minecraft.setScreen(new ConfirmExitScreen(this));
-            } else if (item.equals("About CAVE")) {
-                minecraft.setScreen(new AboutScreen(this));
-            }
+        if (openMenu==0) {
+            if (item.equals("Exit"))       { minecraft.setScreen(new ConfirmExitScreen(this)); return; }
+            if (item.equals("About CAVE")) { minecraft.setScreen(new AboutScreen(this));       return; }
+        }
+        if (openMenu==1) {
+            minecraft.setScreen(item.equals("Exit") ? new ConfirmExitScreen(this) : new ComingSoonScreen(this));
             return;
         }
-
-        if (openMenu == 1) {
-            if (item.equals("Exit")) {
-                minecraft.setScreen(new ConfirmExitScreen(this));
-            } else {
-                minecraft.setScreen(new ComingSoonScreen(this));
-            }
-            return;
-        }
-
-        if (openMenu == 4 && item.equals("WarnGen")) {
-            warnGen.toggleOpen();
-            return;
-        }
-
+        if (openMenu==4 && item.equals("WarnGen")) { warnGen.toggleOpen(); return; }
         minecraft.setScreen(new ComingSoonScreen(this));
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        if (warnGen.mouseDragged(this.font, mouseX, mouseY, this.width, this.height)) {
-            return true;
-        }
+        if (warnGen.mouseDragged(this.font, mouseX, mouseY, this.width, this.height)) return true;
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
     }
 
@@ -348,7 +265,5 @@ public class caveui extends Screen {
     }
 
     @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
+    public boolean isPauseScreen() { return false; }
 }
