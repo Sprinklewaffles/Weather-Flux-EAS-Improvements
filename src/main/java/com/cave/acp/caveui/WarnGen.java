@@ -24,7 +24,7 @@ public class WarnGen {
     private static final int CONTENT_X = 4;
 
     // ── Warning / frame timing ────────────────────────────
-    private static final double FRAME_INTERVAL_SECONDS  = 150;
+    private static final double FRAME_INTERVAL_SECONDS  = 30.0;
 
     // ── Polygon half-widths (pixels) ─────────────────────
     private static final double POLY_HALF_W_START = 12.0;
@@ -46,16 +46,17 @@ public class WarnGen {
 
     // // ── Time range dropdown options ──────────────────────────────
     private final String[] TIME_RANGES = {
-            "15 min",
-            "30 min",
-            "45 min",
-            "60 min"
+            "1 min",
+            "2 min",
+            "3 min",
+            "4 min",
+            "5 min"
     };
 
-    private int selectedTimeRange = 1; // 30 min
+    private int selectedTimeRange = 0;
     private boolean timeDropdownOpen = false;
 
-    private int warningDurationMinutes = 30;
+    private int warningDurationMinutes = 1;
 
     private int plTimeButtonY;
     private int plTimeButtonX;
@@ -116,6 +117,10 @@ public class WarnGen {
     private int btnPrevX,  btnPrevY,  btnPrevW,  btnPrevH;
     private int btnNextX,  btnNextY,  btnNextW,  btnNextH;
     private int btnLastX,  btnLastY,  btnLastW,  btnLastH;
+
+    // Lines of tstm
+    private int lineStartX, lineStartY;
+    private int lineEndX, lineEndY;
 
     // ─────────────────────────────────────────────────────
     //  PUBLIC API
@@ -231,24 +236,24 @@ public class WarnGen {
     // ─────────────────────────────────────────────────────
 
     private void renderVector(GuiGraphics g, int sw, int sh) {
-        if (velX == 0 && velY == 0) return;
+    if (velX == 0 && velY == 0) return;
+
+    int framesUntilExpiry =
+        (int)(warningDurationMinutes * 60.0 / FRAME_INTERVAL_SECONDS);
 
         double dist = Math.sqrt(velX * velX + velY * velY);
-        double nx   = velX / dist; // unit direction
-        double ny   = velY / dist;
-        double px   = -ny;         // perpendicular
-        double py   =  nx;
-
-        int framesUntilExpiry =
-                (int)(warningDurationMinutes * 60.0 / FRAME_INTERVAL_SECONDS);
+        double nx = velX / dist; // unit direction
+        double ny = velY / dist;
+        double px = -ny;         // perpendicular
+        double py = nx;
 
         int expFrame = dotAFrame + framesUntilExpiry;
 
         // ── Main vector line: frame 1 → expiration ────────
-        int lineX0 = (int)posXAtFrame(1);
-        int lineY0 = (int)posYAtFrame(1);
-        int lineX1 = (int)posXAtFrame(expFrame);
-        int lineY1 = (int)posYAtFrame(expFrame);
+        int lineX0 = (int) posXAtFrame(1);
+        int lineY0 = (int) posYAtFrame(1);
+        int lineX1 = (int) posXAtFrame(expFrame);
+        int lineY1 = (int) posYAtFrame(expFrame);
         drawLine(g, lineX0, lineY0, lineX1, lineY1, WHITE, sw, sh);
 
         // ── Hash marks at every frame ─────────────────────
@@ -258,39 +263,39 @@ public class WarnGen {
             if (hx < -50 || hx > sw + 50 || hy < -50 || hy > sh + 50) continue;
             int hashLen = 5;
             drawLine(g,
-                    (int)(hx - px * hashLen), (int)(hy - py * hashLen),
-                    (int)(hx + px * hashLen), (int)(hy + py * hashLen),
+                    (int) (hx - px * hashLen), (int) (hy - py * hashLen),
+                    (int) (hx + px * hashLen), (int) (hy + py * hashLen),
                     WHITE, sw, sh);
         }
 
         // ── Arrowhead at expiration ───────────────────────
-        int tipX = (int)posXAtFrame(expFrame);
-        int tipY = (int)posYAtFrame(expFrame);
-        double arrowLen  = 10;
+        int tipX = (int) posXAtFrame(expFrame);
+        int tipY = (int) posYAtFrame(expFrame);
+        double arrowLen = 10;
         double arrowWing = 6;
         double baseX = tipX - nx * arrowLen;
         double baseY = tipY - ny * arrowLen;
-        drawLine(g, tipX, tipY, (int)(baseX + px*arrowWing), (int)(baseY + py*arrowWing), WHITE, sw, sh);
-        drawLine(g, tipX, tipY, (int)(baseX - px*arrowWing), (int)(baseY - py*arrowWing), WHITE, sw, sh);
-        drawLine(g, (int)(baseX+px*arrowWing), (int)(baseY+py*arrowWing),
-                (int)(baseX-px*arrowWing), (int)(baseY-py*arrowWing), WHITE, sw, sh);
+        drawLine(g, tipX, tipY, (int) (baseX + px * arrowWing), (int) (baseY + py * arrowWing), WHITE, sw, sh);
+        drawLine(g, tipX, tipY, (int) (baseX - px * arrowWing), (int) (baseY - py * arrowWing), WHITE, sw, sh);
+        drawLine(g, (int) (baseX + px * arrowWing), (int) (baseY + py * arrowWing),
+            (int) (baseX - px * arrowWing), (int) (baseY - py * arrowWing), WHITE, sw, sh);
 
         // ── Polygon (cone) ────────────────────────────────
         int polyStartFrame = Math.max(dotAFrame - 1, 1);
         double sx = posXAtFrame(polyStartFrame), sy2 = posYAtFrame(polyStartFrame);
-        double ex = posXAtFrame(expFrame),       ey  = posYAtFrame(expFrame);
+        double ex = posXAtFrame(expFrame), ey = posYAtFrame(expFrame);
 
         int[] xs = {
-                (int)(sx + px * POLY_HALF_W_START),
-                (int)(sx - px * POLY_HALF_W_START),
-                (int)(ex - px * POLY_HALF_W_END),
-                (int)(ex + px * POLY_HALF_W_END)
+                (int) (sx + px * POLY_HALF_W_START),
+                (int) (sx - px * POLY_HALF_W_START),
+                (int) (ex - px * POLY_HALF_W_END),
+                (int) (ex + px * POLY_HALF_W_END)
         };
         int[] ys = {
-                (int)(sy2 + py * POLY_HALF_W_START),
-                (int)(sy2 - py * POLY_HALF_W_START),
-                (int)(ey  - py * POLY_HALF_W_END),
-                (int)(ey  + py * POLY_HALF_W_END)
+            (int) (sy2 + py * POLY_HALF_W_START),
+            (int) (sy2 - py * POLY_HALF_W_START),
+            (int) (ey - py * POLY_HALF_W_END),
+            (int) (ey + py * POLY_HALF_W_END)
         };
 
         drawLine(g, xs[0], ys[0], xs[3], ys[3], WHITE, sw, sh);
