@@ -24,10 +24,7 @@ public class WarnGen {
     private static final int CONTENT_X = 4;
 
     // ── Warning / frame timing ────────────────────────────
-    private static final double FRAME_INTERVAL_SECONDS  = 15.0;
-    private static final int    WARNING_DURATION_MINUTES = 30;
-    private static final int    FRAMES_UNTIL_EXPIRY =
-            (int)(WARNING_DURATION_MINUTES * 60.0 / FRAME_INTERVAL_SECONDS); // 120
+    private static final double FRAME_INTERVAL_SECONDS  = 30.0;
 
     // ── Polygon half-widths (pixels) ─────────────────────
     private static final double POLY_HALF_W_START = 12.0;
@@ -46,6 +43,24 @@ public class WarnGen {
             "Tornado", "Severe Thunderstorm", "Severe Weather Statement",
             "Special Weather Statement", "Flash Flood Warning", "Other:"
     };
+
+    // // ── Time range dropdown options ──────────────────────────────
+    private final String[] TIME_RANGES = {
+            "1 min",
+            "2 min",
+            "3 min",
+            "4 min",
+            "5 min"
+    };
+
+    private int selectedTimeRange = 0;
+    private boolean timeDropdownOpen = false;
+
+    private int warningDurationMinutes = 1;
+
+    private int plTimeButtonY;
+    private int plTimeButtonX;
+    private int plTimeButtonDrawY;
 
     // ── Frame state ───────────────────────────────────────
     private int currentFrame = 12;
@@ -103,6 +118,10 @@ public class WarnGen {
     private int btnNextX,  btnNextY,  btnNextW,  btnNextH;
     private int btnLastX,  btnLastY,  btnLastW,  btnLastH;
 
+    // Lines of tstm
+    private int lineStartX, lineStartY;
+    private int lineEndX, lineEndY;
+
     // ─────────────────────────────────────────────────────
     //  PUBLIC API
     // ─────────────────────────────────────────────────────
@@ -114,7 +133,7 @@ public class WarnGen {
     }
 
     public boolean hasStatus() { return phase > 0 || open; }
-    public void toggleOpen()   { open = !open; if (phase == 0) { phase = 0; } }
+    public void toggleOpen()   { open = !open; }
 
     public int  getCurrentFrame() { return currentFrame; }
     public int  getTotalFrames()  { return totalFrames; }
@@ -142,7 +161,7 @@ public class WarnGen {
     public void render(GuiGraphics g, Font font,
                        int mouseX, int mouseY,
                        int screenWidth, int screenHeight) {
-        if (phase >= 1) renderDot(g, font, screenWidth, screenHeight);
+        if (open || phase >= 1) renderDot(g, font, screenWidth, screenHeight);
         if (phase == 2) renderVector(g, screenWidth, screenHeight);
         if (open)       renderPanel(g, font, mouseX, mouseY, screenWidth, screenHeight);
         if (hasStatus()) renderBottomStatus(g, font, screenWidth, screenHeight);
@@ -217,21 +236,24 @@ public class WarnGen {
     // ─────────────────────────────────────────────────────
 
     private void renderVector(GuiGraphics g, int sw, int sh) {
-        if (velX == 0 && velY == 0) return;
+    if (velX == 0 && velY == 0) return;
+
+    int framesUntilExpiry =
+        (int)(warningDurationMinutes * 60.0 / FRAME_INTERVAL_SECONDS);
 
         double dist = Math.sqrt(velX * velX + velY * velY);
-        double nx   = velX / dist; // unit direction
-        double ny   = velY / dist;
-        double px   = -ny;         // perpendicular
-        double py   =  nx;
+        double nx = velX / dist; // unit direction
+        double ny = velY / dist;
+        double px = -ny;         // perpendicular
+        double py = nx;
 
-        int expFrame = dotAFrame + FRAMES_UNTIL_EXPIRY;
+        int expFrame = dotAFrame + framesUntilExpiry;
 
         // ── Main vector line: frame 1 → expiration ────────
-        int lineX0 = (int)posXAtFrame(1);
-        int lineY0 = (int)posYAtFrame(1);
-        int lineX1 = (int)posXAtFrame(expFrame);
-        int lineY1 = (int)posYAtFrame(expFrame);
+        int lineX0 = (int) posXAtFrame(1);
+        int lineY0 = (int) posYAtFrame(1);
+        int lineX1 = (int) posXAtFrame(expFrame);
+        int lineY1 = (int) posYAtFrame(expFrame);
         drawLine(g, lineX0, lineY0, lineX1, lineY1, WHITE, sw, sh);
 
         // ── Hash marks at every frame ─────────────────────
@@ -241,39 +263,39 @@ public class WarnGen {
             if (hx < -50 || hx > sw + 50 || hy < -50 || hy > sh + 50) continue;
             int hashLen = 5;
             drawLine(g,
-                    (int)(hx - px * hashLen), (int)(hy - py * hashLen),
-                    (int)(hx + px * hashLen), (int)(hy + py * hashLen),
+                    (int) (hx - px * hashLen), (int) (hy - py * hashLen),
+                    (int) (hx + px * hashLen), (int) (hy + py * hashLen),
                     WHITE, sw, sh);
         }
 
         // ── Arrowhead at expiration ───────────────────────
-        int tipX = (int)posXAtFrame(expFrame);
-        int tipY = (int)posYAtFrame(expFrame);
-        double arrowLen  = 10;
+        int tipX = (int) posXAtFrame(expFrame);
+        int tipY = (int) posYAtFrame(expFrame);
+        double arrowLen = 10;
         double arrowWing = 6;
         double baseX = tipX - nx * arrowLen;
         double baseY = tipY - ny * arrowLen;
-        drawLine(g, tipX, tipY, (int)(baseX + px*arrowWing), (int)(baseY + py*arrowWing), WHITE, sw, sh);
-        drawLine(g, tipX, tipY, (int)(baseX - px*arrowWing), (int)(baseY - py*arrowWing), WHITE, sw, sh);
-        drawLine(g, (int)(baseX+px*arrowWing), (int)(baseY+py*arrowWing),
-                (int)(baseX-px*arrowWing), (int)(baseY-py*arrowWing), WHITE, sw, sh);
+        drawLine(g, tipX, tipY, (int) (baseX + px * arrowWing), (int) (baseY + py * arrowWing), WHITE, sw, sh);
+        drawLine(g, tipX, tipY, (int) (baseX - px * arrowWing), (int) (baseY - py * arrowWing), WHITE, sw, sh);
+        drawLine(g, (int) (baseX + px * arrowWing), (int) (baseY + py * arrowWing),
+            (int) (baseX - px * arrowWing), (int) (baseY - py * arrowWing), WHITE, sw, sh);
 
         // ── Polygon (cone) ────────────────────────────────
         int polyStartFrame = Math.max(dotAFrame - 1, 1);
         double sx = posXAtFrame(polyStartFrame), sy2 = posYAtFrame(polyStartFrame);
-        double ex = posXAtFrame(expFrame),       ey  = posYAtFrame(expFrame);
+        double ex = posXAtFrame(expFrame), ey = posYAtFrame(expFrame);
 
         int[] xs = {
-                (int)(sx + px * POLY_HALF_W_START),
-                (int)(sx - px * POLY_HALF_W_START),
-                (int)(ex - px * POLY_HALF_W_END),
-                (int)(ex + px * POLY_HALF_W_END)
+                (int) (sx + px * POLY_HALF_W_START),
+                (int) (sx - px * POLY_HALF_W_START),
+                (int) (ex - px * POLY_HALF_W_END),
+                (int) (ex + px * POLY_HALF_W_END)
         };
         int[] ys = {
-                (int)(sy2 + py * POLY_HALF_W_START),
-                (int)(sy2 - py * POLY_HALF_W_START),
-                (int)(ey  - py * POLY_HALF_W_END),
-                (int)(ey  + py * POLY_HALF_W_END)
+            (int) (sy2 + py * POLY_HALF_W_START),
+            (int) (sy2 - py * POLY_HALF_W_START),
+            (int) (ey - py * POLY_HALF_W_END),
+            (int) (ey + py * POLY_HALF_W_END)
         };
 
         drawLine(g, xs[0], ys[0], xs[3], ys[3], WHITE, sw, sh);
@@ -297,6 +319,30 @@ public class WarnGen {
 
         // ── Panel interactions ────────────────────────────
         if (open) {
+            if (hitPanel(mouseX, mouseY, CONTENT_X, plTimeButtonY, 55, 11)) {
+                timeDropdownOpen = !timeDropdownOpen;
+                return true;
+            }
+
+            if (timeDropdownOpen) {
+
+                int itemY = plTimeButtonY + 11;
+
+                for (int i = 0; i < TIME_RANGES.length; i++) {
+
+                    if (hitPanel(mouseX, mouseY, CONTENT_X, itemY, 55, 11)) {
+
+                        selectedTimeRange = i;
+                        warningDurationMinutes =
+                                Integer.parseInt(TIME_RANGES[i].replace(" min", ""));
+
+                        timeDropdownOpen = false;
+                        return true;
+                    }
+
+                    itemY += 11;
+                }
+            }
             if (hitPanel(mouseX, mouseY, 0, 0, PANEL_W - 26, TITLE_H)) {
                 draggingPanel = true;
                 dragOffX = (int)(mouseX - panelX);
@@ -335,7 +381,6 @@ public class WarnGen {
         // ── WarnGen toolbar button ─────────────────────────
         if (inRect(mouseX, mouseY, tbBtnX, tbBtnY, tbBtnW, tbBtnH)) {
             toggleOpen();
-            if (phase == 0) phase = 1; // reveal the dot
             return true;
         }
 
@@ -470,8 +515,22 @@ public class WarnGen {
         }
         cy+=3; sep(g,ox,cy); cy+=4;
 
-        g.drawString(font,"Time Range",cx,cy,TEXT_NORMAL,false); cy+=fh(font)+2;
-        flatBtn(g,font,cx,cy,43,11,"30 min \u25BE");
+        g.drawString(font,"Time Range",cx,cy,TEXT_NORMAL,false);
+        cy += fh(font)+2;
+
+        plTimeButtonY = cy - oy;
+        plTimeButtonX = cx;
+        plTimeButtonDrawY = cy;
+
+        flatBtn(
+                g,
+                font,
+                plTimeButtonX,
+                plTimeButtonDrawY,
+                55,
+                11,
+                TIME_RANGES[selectedTimeRange] + " ▼"
+        );
         cy+=14; sep(g,ox,cy); cy+=4;
 
         g.drawString(font,"***** BASIS FOR WARNING *****",cx,cy,TEXT_NORMAL,false); cy+=fh(font)+2;
@@ -496,6 +555,29 @@ public class WarnGen {
         plCreateBtnY=cy-oy; plCloseBtnBottomY=cy-oy;
         flatBtn(g,font,cx,cy,font.width("Create Text")+8,12,"Create Text");
         flatBtn(g,font,ox+PANEL_W-font.width("Close")-12,cy,font.width("Close")+8,12,"Close");
+
+        if (timeDropdownOpen) {
+
+            int itemY = plTimeButtonDrawY + 13;
+
+            for (int i = 0; i < TIME_RANGES.length; i++) {
+
+                g.fill(plTimeButtonX, itemY, plTimeButtonX + 55, itemY + 11, WHITE);
+
+                g.fill(plTimeButtonX, itemY, plTimeButtonX + 55, itemY + 1, PANEL_BDR);
+                g.fill(plTimeButtonX, itemY, plTimeButtonX + 1, itemY + 11, PANEL_BDR);
+                g.fill(plTimeButtonX + 54, itemY, plTimeButtonX + 55, itemY + 11, PANEL_BDR);
+                g.fill(plTimeButtonX, itemY + 10, plTimeButtonX + 55, itemY + 11, PANEL_BDR);
+
+                g.drawString(font, TIME_RANGES[i],
+                        plTimeButtonX + 3,
+                        itemY + 2,
+                        TEXT_NORMAL,
+                        false);
+
+                itemY += 11;
+            }
+        }
 
         g.pose().popPose();
     }
