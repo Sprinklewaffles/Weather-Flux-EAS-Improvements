@@ -148,9 +148,9 @@ public class caveui extends Screen {
         divider(g,tx,tbY,th); tx+=6;
         tx=drawToolbarBtn(g,"\u00B7 Clear",tx,tbY,th,ty,mx,my); tx+=6;
 
-        // ── Frame navigation buttons ──────────────────────
-        // Store screen-space bounds for each button so WarnGen can check clicks
-        int[] btnTx = new int[4]; // tx positions in scaled space before drawing
+
+
+        int[] btnTx = new int[4];
         String[] navLabels = { "\u25C0\u25C0", "\u25C0", "\u25B6", "\u25B6\u25B6" };
         int[] btnW = new int[4];
         for (int i = 0; i < 4; i++) {
@@ -162,7 +162,7 @@ public class caveui extends Screen {
         tx += 4;
         divider(g,tx,tbY,th); tx+=6;
 
-        // Register nav button bounds with WarnGen (convert from scaled → screen)
+
         warnGen.setFrameNavBounds(
                 (int)(btnTx[0]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[0]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE),
                 (int)(btnTx[1]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[1]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE),
@@ -170,7 +170,7 @@ public class caveui extends Screen {
                 (int)(btnTx[3]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[3]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE)
         );
 
-        // Frames: X/Y (current/total)
+
         String framesLabel = "Frames: " + warnGen.getCurrentFrame() + "/" + warnGen.getTotalFrames();
         tx = drawToolbarBtn(g, framesLabel, tx, tbY, th, ty, mx, my); tx+=8;
         tx = drawToolbarBtn(g,"Mag: 1.0",tx,tbY,th,ty,mx,my); tx+=8;
@@ -262,6 +262,14 @@ public class caveui extends Screen {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         warnGen.mouseReleased();
         return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == 263) { warnGen.prevFrame(); return true; }
+        if (keyCode == 262) { warnGen.nextFrame(); return true; }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
