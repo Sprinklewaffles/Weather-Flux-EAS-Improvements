@@ -208,7 +208,7 @@ public class caveui extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (warnGen.mouseClicked(this.font, mouseX, mouseY, this.width, this.height)) return true;
+        if (warnGen.mouseClicked(this.font, mouseX, mouseY, button, this.width, this.height)) return true;
 
         double mmx = toMenuSX(mouseX), mmy = toMenuSY(mouseY);
         int bh = menuBarH();
