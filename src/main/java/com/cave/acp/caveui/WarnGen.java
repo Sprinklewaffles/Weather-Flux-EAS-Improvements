@@ -22,8 +22,8 @@ public class WarnGen {
     private static final int    CONTENT_X = 4;
 
     private static final double FRAME_INTERVAL_SECONDS = 30.0;
-    private static final double POLY_HALF_W_START      = 28.0;
-    private static final double POLY_HALF_W_END        = 15.0;
+    private static final double POLY_HALF_W_START      = 15.0;
+    private static final double POLY_HALF_W_END        = 28.0;
     private static final int    MAX_POLY_VERTS         = 32;
     private static final int    DOT_SPACING            = 8;
     private static final int    VERTEX_HIT_RADIUS      = 6;
@@ -75,6 +75,7 @@ public class WarnGen {
     private int     dotBFrame  = -1;
     private double  velX = 0,     velY = 0;
     private double  dispVelX = 0, dispVelY = 0;
+    private int     dispDotAX = 0, dispDotAY = 0, dispDotAFrame = -1;
     private int     draggingDotIdx = -1;
 
     private boolean polyCreated     = false;
@@ -91,7 +92,10 @@ public class WarnGen {
 
     private int lineStartX, lineStartY, lineEndX, lineEndY;
 
+    private int initW, initH, initTopOffset;
+
     public void init(int screenWidth, int screenHeight, int topOffset) {
+        initW = screenWidth; initH = screenHeight; initTopOffset = topOffset;
         freeDotX = screenWidth  / 2;
         freeDotY = (screenHeight + topOffset) / 2;
         panelY   = topOffset + 4;
@@ -124,11 +128,12 @@ public class WarnGen {
         dotBFrame       = -1;
         velX            = 0; velY    = 0;
         dispVelX        = 0; dispVelY = 0;
+        dispDotAX       = 0; dispDotAY = 0; dispDotAFrame = -1;
         polyCreated     = false;
         polyVertexCount = 0;
         draggingDotIdx  = -1;
         draggingVertex  = -1;
-        freeDotX        = 0; freeDotY = 0;
+        freeDotX        = initW / 2; freeDotY = (initH + initTopOffset) / 2;
     }
 
     public void render(GuiGraphics g, Font font, int mouseX, int mouseY, int sw, int sh) {
@@ -184,35 +189,28 @@ public class WarnGen {
         if (dispVelX == 0 && dispVelY == 0) return;
 
         int framesUntilExpiry = (int)(warningDurationMinutes * 60.0 / FRAME_INTERVAL_SECONDS);
-        double dist = Math.sqrt(dispVelX * dispVelX + dispVelY * dispVelY);
-        double nx = dispVelX / dist, ny = dispVelY / dist;
+        double dist = Math.sqrt(dispVelX*dispVelX + dispVelY*dispVelY);
+        double nx = dispVelX/dist, ny = dispVelY/dist;
         double perpX = -ny, perpY = nx;
         int expFrame = dotAFrame + framesUntilExpiry;
 
+
         // Main vector line from frame 1 to expiry
-        drawLine(g, (int)dpX(1), (int)dpY(1),
-                (int)dpX(expFrame), (int)dpY(expFrame),
-                WHITE, sw, sh);
+        drawLine(g, (int)dpX(1), (int)dpY(1), (int)dpX(expFrame), (int)dpY(expFrame), WHITE, sw, sh);
 
         // Hash marks at every frame
         for (int f = 1; f <= expFrame; f++) {
             double hx = dpX(f), hy = dpY(f);
-            if (hx < -50 || hx > sw + 50 || hy < -50 || hy > sh + 50) continue;
-            drawLine(g,
-                    (int)(hx - perpX * 5), (int)(hy - perpY * 5),
-                    (int)(hx + perpX * 5), (int)(hy + perpY * 5),
-                    WHITE, sw, sh);
+            if (hx < -50 || hx > sw+50 || hy < -50 || hy > sh+50) continue;
+            drawLine(g, (int)(hx-perpX*5), (int)(hy-perpY*5), (int)(hx+perpX*5), (int)(hy+perpY*5), WHITE, sw, sh);
         }
 
-        // Arrowhead at expiry
+        // Arrowhead at expiry — points in movement direction (nx, ny)
         int tipX = (int)dpX(expFrame), tipY = (int)dpY(expFrame);
-        double bx = tipX - nx * 10, by2 = tipY - ny * 10;
-
-        drawLine(g, tipX, tipY, (int)(bx + perpX * 6), (int)(by2 + perpY * 6), WHITE, sw, sh);
-        drawLine(g, tipX, tipY, (int)(bx - perpX * 6), (int)(by2 - perpY * 6), WHITE, sw, sh);
-        drawLine(g, (int)(bx + perpX * 6), (int)(by2 + perpY * 6),
-                (int)(bx - perpX * 6), (int)(by2 - perpY * 6),
-                WHITE, sw, sh);
+        double bx = tipX - nx*10, by2 = tipY - ny*10;
+        drawLine(g, tipX, tipY, (int)(bx+perpX*6), (int)(by2+perpY*6), WHITE, sw, sh);
+        drawLine(g, tipX, tipY, (int)(bx-perpX*6), (int)(by2-perpY*6), WHITE, sw, sh);
+        drawLine(g, (int)(bx+perpX*6), (int)(by2+perpY*6), (int)(bx-perpX*6), (int)(by2-perpY*6), WHITE, sw, sh);
 
         // Polygon
         if (polyCreated) {
@@ -226,7 +224,6 @@ public class WarnGen {
             }
         }
     }
-
 
     private void renderPolygonDots(GuiGraphics g, int sw, int sh) {
         int minX=Integer.MAX_VALUE, maxX=Integer.MIN_VALUE;
@@ -357,6 +354,7 @@ public class WarnGen {
             dotAX=freeDotX; dotAY=freeDotY; dotAFrame=currentFrame; phase=1;
         } else if (draggingDotIdx==0 && phase==2) {
             dispVelX=velX; dispVelY=velY;
+            dispDotAX=dotAX; dispDotAY=dotAY; dispDotAFrame=dotAFrame;
             if (!polyCreated) createPolygon();
         }
         draggingPanel=false; draggingDotIdx=-1; draggingVertex=-1;
@@ -368,10 +366,11 @@ public class WarnGen {
         double dist=Math.sqrt(velX*velX+velY*velY);
         double nx=velX/dist, ny=velY/dist;
         double perpX=-ny, perpY=nx;
-        int polyStartFrame=Math.max(dotAFrame-1,1);
+        int extraBack=Math.max(1,framesUntilExpiry/4);
+        int polyStartFrame=Math.max(1,dotAFrame-extraBack);
         int expFrame=dotAFrame+framesUntilExpiry;
-        double sx=dpX(polyStartFrame), sy=dpY(polyStartFrame);
-        double ex=dpX(expFrame),       ey=dpY(expFrame);
+        double sx=dotAX+(polyStartFrame-dotAFrame)*(double)velX, sy=dotAY+(polyStartFrame-dotAFrame)*(double)velY;
+        double ex=dotAX+(expFrame-dotAFrame)*(double)velX,       ey=dotAY+(expFrame-dotAFrame)*(double)velY;
 
         // Correct clockwise order — no self-intersection
         // V0: start + perp*W_START (start, right)
@@ -385,11 +384,12 @@ public class WarnGen {
         polyVertexCount=4;
         polyCreated=true;
         dispVelX=velX; dispVelY=velY;
+        dispDotAX=dotAX; dispDotAY=dotAY; dispDotAFrame=dotAFrame;
     }
 
     // Display position helpers using dispVelX/dispVelY
-    private double dpX(int frame) { return dotAX+(frame-dotAFrame)*dispVelX; }
-    private double dpY(int frame) { return dotAY+(frame-dotAFrame)*dispVelY; }
+    private double dpX(int frame) { return dispDotAX+(frame-dispDotAFrame)*dispVelX; }
+    private double dpY(int frame) { return dispDotAY+(frame-dispDotAFrame)*dispVelY; }
 
     private int activeDotX() {
         return switch(phase) { case 0->freeDotX; case 1->dotAX; default->(int)(dotAX+(currentFrame-dotAFrame)*velX); };
