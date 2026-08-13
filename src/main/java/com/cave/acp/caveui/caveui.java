@@ -35,6 +35,13 @@ public class caveui extends Screen {
     private int openMenu = -1;
     private final WarnGen warnGen = new WarnGen();
 
+    // ── Map pan / zoom ────────────────────────────────────
+    private double mapPanX   = 0;
+    private double mapPanY   = 0;
+    private double mapZoom   = 1.0;
+    private boolean mapDragging = false;
+    private double  mapDragLastX, mapDragLastY;
+
     public caveui() {
         super(Component.literal("Cave UI"));
     }
@@ -43,7 +50,12 @@ public class caveui extends Screen {
     private int menuBarHScreen() { return (int)(menuBarH() * MENU_SCALE); }
     private int toolbarH()       { return this.font.lineHeight + 8; }
     private int toolbarHScreen() { return (int)(toolbarH() * TOOLBAR_SCALE); }
+    private int mapAreaY()       { return menuBarHScreen() + toolbarHScreen(); }
     private int fh()             { return this.font.lineHeight; }
+
+    // Convert screen → world coords
+    private double toWorldX(double sx) { return (sx - mapPanX) / mapZoom; }
+    private double toWorldY(double sy) { return (sy - mapPanY) / mapZoom; }
 
     private int menuX(int index) {
         int x = 2;
@@ -67,7 +79,7 @@ public class caveui extends Screen {
     @Override
     protected void init() {
         super.init();
-        warnGen.init(this.width, this.height, menuBarHScreen() + toolbarHScreen());
+        warnGen.init(this.width, this.height, mapAreaY());
     }
 
     @Override
@@ -77,7 +89,16 @@ public class caveui extends Screen {
         renderMenuBar(g, mouseX, mouseY);
         renderToolbar(g, mouseX, mouseY);
         renderDropdown(g, mouseX, mouseY);
-        warnGen.render(g, this.font, mouseX, mouseY, this.width, this.height);
+
+        // Map elements: apply pan/zoom transform
+        g.pose().pushPose();
+        g.pose().translate((float)mapPanX, (float)mapPanY, 0);
+        g.pose().scale((float)mapZoom, (float)mapZoom, 1f);
+        warnGen.renderMapElements(g, this.font);
+        g.pose().popPose();
+
+        // UI elements: fixed screen space
+        warnGen.renderUIElements(g, this.font, mouseX, mouseY, this.width, this.height);
     }
 
     private void renderMenuBar(GuiGraphics g, int mouseX, int mouseY) {
@@ -110,10 +131,8 @@ public class caveui extends Screen {
 
         g.fill(lx+2,dy+2,lx+dw+2,dy+dh+2,0x88000000);
         g.fill(lx,dy,lx+dw,dy+dh,BAR_BG);
-        g.fill(lx,dy,lx+dw,dy+1,BAR_BORDER);
-        g.fill(lx,dy,lx+1,dy+dh,BAR_BORDER);
-        g.fill(lx+dw-1,dy,lx+dw,dy+dh,BAR_BORDER);
-        g.fill(lx,dy+dh-1,lx+dw,dy+dh,BAR_BORDER);
+        g.fill(lx,dy,lx+dw,dy+1,BAR_BORDER); g.fill(lx,dy,lx+1,dy+dh,BAR_BORDER);
+        g.fill(lx+dw-1,dy,lx+dw,dy+dh,BAR_BORDER); g.fill(lx,dy+dh-1,lx+dw,dy+dh,BAR_BORDER);
 
         for (int j = 0; j < MENU_ITEMS[openMenu].length; j++) {
             String item = MENU_ITEMS[openMenu][j];
@@ -148,8 +167,6 @@ public class caveui extends Screen {
         divider(g,tx,tbY,th); tx+=6;
         tx=drawToolbarBtn(g,"\u00B7 Clear",tx,tbY,th,ty,mx,my); tx+=6;
 
-
-
         int[] btnTx = new int[4];
         String[] navLabels = { "\u25C0\u25C0", "\u25C0", "\u25B6", "\u25B6\u25B6" };
         int[] btnW = new int[4];
@@ -162,14 +179,12 @@ public class caveui extends Screen {
         tx += 4;
         divider(g,tx,tbY,th); tx+=6;
 
-
         warnGen.setFrameNavBounds(
-                (int)(btnTx[0]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[0]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE),
-                (int)(btnTx[1]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[1]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE),
-                (int)(btnTx[2]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[2]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE),
-                (int)(btnTx[3]*TOOLBAR_SCALE), (int)((tbY+2)*TOOLBAR_SCALE), (int)(btnW[3]*TOOLBAR_SCALE), (int)((th-4)*TOOLBAR_SCALE)
+                (int)(btnTx[0]*TOOLBAR_SCALE),(int)((tbY+2)*TOOLBAR_SCALE),(int)(btnW[0]*TOOLBAR_SCALE),(int)((th-4)*TOOLBAR_SCALE),
+                (int)(btnTx[1]*TOOLBAR_SCALE),(int)((tbY+2)*TOOLBAR_SCALE),(int)(btnW[1]*TOOLBAR_SCALE),(int)((th-4)*TOOLBAR_SCALE),
+                (int)(btnTx[2]*TOOLBAR_SCALE),(int)((tbY+2)*TOOLBAR_SCALE),(int)(btnW[2]*TOOLBAR_SCALE),(int)((th-4)*TOOLBAR_SCALE),
+                (int)(btnTx[3]*TOOLBAR_SCALE),(int)((tbY+2)*TOOLBAR_SCALE),(int)(btnW[3]*TOOLBAR_SCALE),(int)((th-4)*TOOLBAR_SCALE)
         );
-
 
         String framesLabel = "Frames: " + warnGen.getCurrentFrame() + "/" + warnGen.getTotalFrames();
         tx = drawToolbarBtn(g, framesLabel, tx, tbY, th, ty, mx, my); tx+=8;
@@ -208,7 +223,10 @@ public class caveui extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (warnGen.mouseClicked(this.font, mouseX, mouseY, button, this.width, this.height)) return true;
+        double worldX = toWorldX(mouseX), worldY = toWorldY(mouseY);
+
+        if (warnGen.mouseClicked(this.font, mouseX, mouseY, worldX, worldY, button, this.width, this.height))
+            return true;
 
         double mmx = toMenuSX(mouseX), mmy = toMenuSY(mouseY);
         int bh = menuBarH();
@@ -235,6 +253,14 @@ public class caveui extends Screen {
             openMenu=-1; return true;
         }
 
+        // Start map drag if left-click in map area and nothing else consumed it
+        if (button == 0 && mouseY >= mapAreaY()) {
+            mapDragging = true;
+            mapDragLastX = mouseX;
+            mapDragLastY = mouseY;
+            return true;
+        }
+
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
@@ -254,16 +280,42 @@ public class caveui extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        if (warnGen.mouseDragged(this.font, mouseX, mouseY, this.width, this.height)) return true;
+        double worldX = toWorldX(mouseX), worldY = toWorldY(mouseY);
+
+        // Panel drag uses screen coords
+        if (warnGen.mouseDraggedPanel(mouseX, mouseY, this.width, this.height)) return true;
+
+        // Map element drag uses world coords
+        if (warnGen.mouseDragged(this.font, worldX, worldY, this.width, this.height)) return true;
+
+        // Map background pan
+        if (mapDragging) {
+            mapPanX += mouseX - mapDragLastX;
+            mapPanY += mouseY - mapDragLastY;
+            mapDragLastX = mouseX;
+            mapDragLastY = mouseY;
+            return true;
+        }
+
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        mapDragging = false;
         warnGen.mouseReleased();
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        // Zoom centered on cursor
+        double factor = scrollY > 0 ? 1.1 : 1.0 / 1.1;
+        mapPanX = mouseX - (mouseX - mapPanX) * factor;
+        mapPanY = mouseY - (mouseY - mapPanY) * factor;
+        mapZoom = Math.clamp(mapZoom * factor, 0.1, 10.0);
+        return true;
+    }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
