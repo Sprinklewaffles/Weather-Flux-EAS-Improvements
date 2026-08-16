@@ -5,3 +5,10 @@
 /kill @a
 /kill @e
 /cave loadui
+/time set day
+/time query gametime
+/time query daytime
+/time query day
+/weatherflux tornado 20 100 1 true
+/weatherflux tornado 100 200 2 true
+/cave loadui

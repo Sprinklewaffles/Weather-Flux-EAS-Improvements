@@ -5,7 +5,13 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
 
+import com.weatherflux.client.radar.RadarMode;
+
 public class caveui extends Screen {
+    private RadarMode radarMode = RadarMode.REFLECTIVITY;
+    private boolean radarWarnings = true;
+    private final CaveRadarRenderer radarRenderer = new CaveRadarRenderer();
+
     private static final float MENU_SCALE    = 0.6f;
     private static final float TOOLBAR_SCALE = 0.8f;
 
@@ -90,14 +96,25 @@ public class caveui extends Screen {
         renderToolbar(g, mouseX, mouseY);
         renderDropdown(g, mouseX, mouseY);
 
-        // Map elements: apply pan/zoom transform
+// Determine map area
+        int mapY = mapAreaY();
+        int mapH = this.height - mapY;
+        int mapW = this.width;
+
+// Apply pan/zoom to BOTH radar and WarnGen
         g.pose().pushPose();
         g.pose().translate((float)mapPanX, (float)mapPanY, 0);
         g.pose().scale((float)mapZoom, (float)mapZoom, 1f);
+
+// Draw radar inside the transform
+        radarRenderer.render(g, 0, mapY, mapW, mapH, radarMode, radarWarnings);
+
+// Draw WarnGen overlays on top
         warnGen.renderMapElements(g, this.font);
+
         g.pose().popPose();
 
-        // UI elements: fixed screen space
+// UI elements
         warnGen.renderUIElements(g, this.font, mouseX, mouseY, this.width, this.height);
     }
 
@@ -266,17 +283,35 @@ public class caveui extends Screen {
 
     private void handleMenuItem(String item) {
         assert minecraft != null;
+
         if (openMenu==0) {
             if (item.equals("Exit"))       { minecraft.setScreen(new ConfirmExitScreen(this)); return; }
             if (item.equals("About CAVE")) { minecraft.setScreen(new AboutScreen(this));       return; }
         }
+
+        if (openMenu == 6) { // Radar menu
+            switch (item) {
+                case "Reflectivity" -> radarMode = RadarMode.REFLECTIVITY;
+                case "Velocity"     -> radarMode = RadarMode.VELOCITY;
+                case "Wind Speed"   -> radarMode = RadarMode.WIND_SPEED;
+                case "Cloud Coverage" -> radarMode = RadarMode.CLOUD_COVERAGE;
+            }
+            return;
+        }
+
+        if (openMenu==4 && item.equals("WarnGen")) {
+            warnGen.toggleOpen();
+            return;
+        }
+
         if (openMenu==1) {
             minecraft.setScreen(item.equals("Exit") ? new ConfirmExitScreen(this) : new ComingSoonScreen(this));
             return;
         }
-        if (openMenu==4 && item.equals("WarnGen")) { warnGen.toggleOpen(); return; }
+
         minecraft.setScreen(new ComingSoonScreen(this));
     }
+
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
