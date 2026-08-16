@@ -174,7 +174,10 @@ public class WarnGen {
             g.fill(cx-rr, cy-rr, cx-rr+1, cy+rr, WHITE); g.fill(cx+rr-1, cy-rr, cx+rr, cy+rr, WHITE);
         }
         if (phase < 2) {
-            String lbl = phase == 1 ? "Drag me to storm again on another frame" : "Drag me to storm";
+            String lbl;
+            if (phase == 0) lbl = "Drag me to storm";
+            else if (currentFrame == dotAFrame) lbl = "Drag me to storm again on another frame";
+            else lbl = "Drag me to storm again";
             g.drawString(font, lbl, cx + 10, cy - fh(font)/2, WHITE, false);
         }
     }
@@ -362,10 +365,12 @@ public class WarnGen {
     public void mouseReleased() {
         if (draggingDotIdx==0 && phase==0) {
             dotAX=freeDotX; dotAY=freeDotY; dotAFrame=currentFrame; phase=1;
+            prevFrame(); // auto step back so user places dotB on previous frame
         } else if (draggingDotIdx==0 && phase==2) {
             dispVelX=velX; dispVelY=velY;
             dispDotAX=dotAX; dispDotAY=dotAY; dispDotAFrame=dotAFrame;
             if (!polyCreated) createPolygon();
+            currentFrame = dotAFrame; // return to dotA frame after polygon created
         }
         draggingPanel=false; draggingDotIdx=-1; draggingVertex=-1;
     }
@@ -379,11 +384,10 @@ public class WarnGen {
         double nx=velX/dist, ny=velY/dist;
         double perpX=-ny, perpY=nx;
 
-        // Pixel-based extents: dot at ~1/5 from start, breathing room at end
-        double pixelBehind = Math.max(velDist*1.5, polyLength*0.25);
-        double pixelAhead  = Math.max(velDist*0.5,  polyLength*0.05);
+        // Polygon starts at dotA; breathing room at end
+        double pixelAhead = Math.max(velDist*0.5, polyLength*0.05);
 
-        double sx = dotAX - nx*pixelBehind, sy = dotAY - ny*pixelBehind;
+        double sx = dotAX, sy = dotAY; // narrow tip starts at first dot position
         double ex = dotAX + nx*(polyLength+pixelAhead), ey = dotAY + ny*(polyLength+pixelAhead);
 
         // Clockwise: start-right → end-right → end-left → start-left
