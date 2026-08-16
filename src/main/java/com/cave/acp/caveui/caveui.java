@@ -28,7 +28,7 @@ public class caveui extends Screen {
             { "Preferences...", "Localization", "Performance" },
             { "WarnGen", "NSharp", "Product Browser", "Text Workstation", "Graph Editor" },
             { "GFS", "NAM", "HRRR", "RAP", "ECMWF", "HRDPS" },
-            { "LOCAL" },
+            { "Reflectivity", "Velocity", "Wind Speed", "Cloud Coverage" },
             { "Political", "County", "States", "Highways", "Cities", "Rivers", "Topography" }
     };
 
