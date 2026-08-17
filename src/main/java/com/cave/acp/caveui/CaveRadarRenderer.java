@@ -10,10 +10,7 @@ import com.weatherflux.network.CycloneSnapshot;
 import com.weatherflux.weather.Atmosphere;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
-
-import java.util.List;
 
 public final class CaveRadarRenderer {
 
@@ -23,7 +20,19 @@ public final class CaveRadarRenderer {
     private int cacheRange;
     private long lastScan = Long.MIN_VALUE;
     private RadarMode cacheMode;
+
     private float zoom = 1.0f;
+    private double panX = 0.0;
+    private double panY = 0.0;
+
+    public void setZoom(float zoom) {
+        this.zoom = zoom;
+    }
+
+    public void setPan(double panX, double panY) {
+        this.panX = panX;
+        this.panY = panY;
+    }
 
     public void render(GuiGraphics g,
                        int mapX, int mapY, int mapW, int mapH,
@@ -33,15 +42,15 @@ public final class CaveRadarRenderer {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !WeatherConfig.weatherIn((Level) mc.level)) return;
 
-        // Center and radius based on map area, proportional to screen
         int cx = mapX + mapW / 2;
         int cy = mapY + mapH / 2;
-        int radius = Math.min(mapW, mapH) / 2 - 20;
+
+        // Circle fills horizontally, centered vertically, clipped by workspace
+        int radius = mapW / 2;
 
         int worldRange = Math.round(WeatherConfig.radarDefaultRange() * zoom);
         float scale = (float) radius / (float) worldRange;
 
-        // Background for radar area
         g.fill(cx - radius, cy - radius, cx + radius, cy + radius, 0xCC000000);
 
         double px = mc.player != null ? mc.player.getX() : 0.0;
@@ -60,7 +69,11 @@ public final class CaveRadarRenderer {
                 int j = (sy + radius) / 4;
                 int color = cache[i * cols + j];
                 if ((color >>> 24) >= 8) {
-                    g.fill(cx + sx, cy + sy, cx + sx + 4, cy + sy + 4, color);
+                    int x = cx + sx;
+                    int y = cy + sy;
+                    if (x >= mapX && x + 4 <= mapX + mapW && y >= mapY && y + 4 <= mapY + mapH) {
+                        g.fill(x, y, x + 4, y + 4, color);
+                    }
                 }
             }
         }
@@ -86,10 +99,15 @@ public final class CaveRadarRenderer {
         lastScan = now;
 
         float invScale = 1.0f / scale;
+
+        // Pan in world space: radar center moves with panning
+        double centerOffsetX = panX;
+        double centerOffsetZ = panY;
+
         for (int sx = -radius; sx < radius; sx += 4) {
             for (int sy = -radius; sy < radius; sy += 4) {
-                double wx = px + (sx * invScale);
-                double wz = pz + (sy * invScale);
+                double wx = px + centerOffsetX + (sx * invScale);
+                double wz = pz + centerOffsetZ + (sy * invScale);
                 int i = (sx + radius) / 4;
                 int j = (sy + radius) / 4;
                 cache[i * cols + j] = RadarField.sampleColor(mode, px, pz, wx, wz, now);
@@ -97,15 +115,19 @@ public final class CaveRadarRenderer {
         }
     }
 
-    // Simple range rings for context
     private void drawRings(GuiGraphics g, int cx, int cy, int radius, int worldRange) {
         int ringCount = 4;
-        int step = radius / ringCount;
         int color = 0x55FFFFFF;
 
-        for (int r = step; r <= radius; r += step) {
+        for (int i = 1; i <= ringCount; i++) {
+            float frac = (float)i / (float)ringCount;
+            int r = (int)(radius * frac);
             drawCircle(g, cx, cy, r, color);
         }
+
+        int labelRange = worldRange;
+        String label = labelRange + "m";
+        g.drawString(Minecraft.getInstance().font, label, cx + radius + 4, cy, 0xFFFFFFFF, false);
     }
 
     private void drawCircle(GuiGraphics g, int cx, int cy, int r, int color) {
@@ -136,9 +158,8 @@ public final class CaveRadarRenderer {
         g.fill(cx + x, cy - y, cx + x + 1, cy - y + 1, color);
     }
 
-    // Placeholder for warning overlays; can be expanded later
     private void drawWarnings(GuiGraphics g, int cx, int cy, int radius, float scale,
                               double px, double pz, long now) {
-        // Intentionally left minimal for now.
+        // Placeholder for future warning overlays
     }
 }

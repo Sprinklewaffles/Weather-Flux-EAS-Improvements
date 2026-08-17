@@ -132,11 +132,13 @@ public class WarnGen {
         freeDotX=initW/2; freeDotY=(initH+initTopOffset)/2;
     }
 
+    // Render: map elements (called with radar transform applied)
     public void renderMapElements(GuiGraphics g, Font font) {
         if (open || phase >= 1) renderDot(g, font);
         if (phase == 2)         renderVector(g);
     }
 
+    // Render: UI elements (called without map transform)
     public void renderUIElements(GuiGraphics g, Font font, int mouseX, int mouseY, int sw, int sh) {
         if (open)        renderPanel(g, font, mouseX, mouseY, sw, sh);
         if (hasStatus()) renderBottomStatus(g, font, sw, sh);
@@ -159,16 +161,21 @@ public class WarnGen {
         return x + w + 6;
     }
 
+    // Dot (world space position, screen-sized marker)
     private void renderDot(GuiGraphics g, Font font) {
-        int cx = activeDotX(), cy = activeDotY(), r = 3;
+        int cx = activeDotX(), cy = activeDotY();
+        int r = 3; // screen-sized radius
+
         g.fill(cx-r, cy-r, cx+r, cy+r, WHITE);
         g.fill(cx-r, cy-r, cx-r+1, cy-r+1, 0); g.fill(cx+r-1, cy-r, cx+r, cy-r+1, 0);
         g.fill(cx-r, cy+r-1, cx-r+1, cy+r, 0); g.fill(cx+r-1, cy+r-1, cx+r, cy+r, 0);
+
         if (open) {
             int rr = 7;
             g.fill(cx-rr, cy-rr, cx+rr, cy-rr+1, WHITE); g.fill(cx-rr, cy+rr-1, cx+rr, cy+rr, WHITE);
             g.fill(cx-rr, cy-rr, cx-rr+1, cy+rr, WHITE); g.fill(cx+rr-1, cy-rr, cx+rr, cy+rr, WHITE);
         }
+
         if (phase < 2) {
             String lbl;
             if (phase == 0) lbl = "Drag me to storm";
@@ -178,6 +185,7 @@ public class WarnGen {
         }
     }
 
+    // Vector + polygon (world space, scales with radar)
     private void renderVector(GuiGraphics g) {
         if (dispVelX == 0 && dispVelY == 0) return;
         int framesUntilExpiry = (int)(warningDurationMinutes * 60.0 / FRAME_INTERVAL_SECONDS);
@@ -223,12 +231,13 @@ public class WarnGen {
     }
 
     private void drawVertexTriangle(GuiGraphics g, int cx, int cy) {
-        int s = 5;
+        int s = 5; // screen-sized triangle
         drawLine(g, cx-s, cy+s, cx+s, cy+s, WHITE);
         drawLine(g, cx+s, cy+s, cx,   cy-s, WHITE);
         drawLine(g, cx,   cy-s, cx-s, cy+s, WHITE);
     }
 
+    // Input
     public boolean mouseClicked(Font font,
                                 double screenX, double screenY,
                                 double worldX,  double worldY,
@@ -239,6 +248,7 @@ public class WarnGen {
         if (inRect(screenX,screenY,btnNextX, btnNextY, btnNextW, btnNextH))  { nextFrame();  return true; }
         if (inRect(screenX,screenY,btnLastX, btnLastY, btnLastW, btnLastH))  { lastFrame();  return true; }
 
+        // Middle click: vertex add/delete (world space)
         if (button == 2 && polyCreated) {
             for (int i=0; i<polyVertexCount; i++) {
                 if (Math.abs(worldX-polyXs[i])<=VERTEX_HIT_RADIUS && Math.abs(worldY-polyYs[i])<=VERTEX_HIT_RADIUS) {

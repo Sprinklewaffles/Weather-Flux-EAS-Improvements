@@ -12,3 +12,5 @@
 /weatherflux tornado 20 100 1 true
 /weatherflux tornado 100 200 2 true
 /cave loadui
+/cave load
+/cave loadui
