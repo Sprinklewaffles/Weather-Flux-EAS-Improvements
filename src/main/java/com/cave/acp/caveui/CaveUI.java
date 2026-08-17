@@ -7,7 +7,7 @@ import org.jetbrains.annotations.NotNull;
 
 import com.weatherflux.client.radar.RadarMode;
 
-public class caveui extends Screen {
+public class CaveUI extends Screen {
     private RadarMode radarMode = RadarMode.REFLECTIVITY;
     private boolean radarWarnings = true;
     private final CaveRadarRenderer radarRenderer = new CaveRadarRenderer();
@@ -41,14 +41,14 @@ public class caveui extends Screen {
     private int openMenu = -1;
     private final WarnGen warnGen = new WarnGen();
 
-    // ── Map pan / zoom ────────────────────────────────────
+    // Map pan / zoom
     private double mapPanX   = 0;
     private double mapPanY   = 0;
     private double mapZoom   = 1.0;
     private boolean mapDragging = false;
     private double  mapDragLastX, mapDragLastY;
 
-    public caveui() {
+    public CaveUI() {
         super(Component.literal("Cave UI"));
     }
 
@@ -59,7 +59,7 @@ public class caveui extends Screen {
     private int mapAreaY()       { return menuBarHScreen() + toolbarHScreen(); }
     private int fh()             { return this.font.lineHeight; }
 
-    // Convert screen → world coords
+    // Convert screen → world coords (inverse of pan/zoom)
     private double toWorldX(double sx) { return (sx - mapPanX) / mapZoom; }
     private double toWorldY(double sy) { return (sy - mapPanY) / mapZoom; }
 
@@ -96,25 +96,21 @@ public class caveui extends Screen {
         renderToolbar(g, mouseX, mouseY);
         renderDropdown(g, mouseX, mouseY);
 
-// Determine map area
         int mapY = mapAreaY();
         int mapH = this.height - mapY;
         int mapW = this.width;
 
-// Apply pan/zoom to BOTH radar and WarnGen
+        // Map space: apply pan/zoom once, draw radar + WarnGen map elements together
         g.pose().pushPose();
         g.pose().translate((float)mapPanX, (float)mapPanY, 0);
         g.pose().scale((float)mapZoom, (float)mapZoom, 1f);
 
-// Draw radar inside the transform
         radarRenderer.render(g, 0, mapY, mapW, mapH, radarMode, radarWarnings);
-
-// Draw WarnGen overlays on top
         warnGen.renderMapElements(g, this.font);
 
         g.pose().popPose();
 
-// UI elements
+        // UI elements: fixed screen space
         warnGen.renderUIElements(g, this.font, mouseX, mouseY, this.width, this.height);
     }
 
@@ -270,7 +266,6 @@ public class caveui extends Screen {
             openMenu=-1; return true;
         }
 
-        // Start map drag if left-click in map area and nothing else consumed it
         if (button == 0 && mouseY >= mapAreaY()) {
             mapDragging = true;
             mapDragLastX = mouseX;
@@ -312,18 +307,14 @@ public class caveui extends Screen {
         minecraft.setScreen(new ComingSoonScreen(this));
     }
 
-
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         double worldX = toWorldX(mouseX), worldY = toWorldY(mouseY);
 
-        // Panel drag uses screen coords
         if (warnGen.mouseDraggedPanel(mouseX, mouseY, this.width, this.height)) return true;
 
-        // Map element drag uses world coords
         if (warnGen.mouseDragged(this.font, worldX, worldY, this.width, this.height)) return true;
 
-        // Map background pan
         if (mapDragging) {
             mapPanX += mouseX - mapDragLastX;
             mapPanY += mouseY - mapDragLastY;
@@ -344,7 +335,6 @@ public class caveui extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        // Zoom centered on cursor
         double factor = scrollY > 0 ? 1.1 : 1.0 / 1.1;
         mapPanX = mouseX - (mouseX - mapPanX) * factor;
         mapPanY = mouseY - (mouseY - mapPanY) * factor;

@@ -34,7 +34,6 @@ public class WarnGen {
             "Emergency Management Reported", "Broadcast Media Reported", "Public reported"
     };
 
-    // Severe Weather Statement removed
     private static final String[] PRODUCT_TYPES = {
             "Tornado", "Severe Thunderstorm", "Special Weather Statement", "Flash Flood Warning", "Other:"
     };
@@ -133,13 +132,11 @@ public class WarnGen {
         freeDotX=initW/2; freeDotY=(initH+initTopOffset)/2;
     }
 
-    // ── Render: map elements (called with map transform applied) ──
     public void renderMapElements(GuiGraphics g, Font font) {
         if (open || phase >= 1) renderDot(g, font);
         if (phase == 2)         renderVector(g);
     }
 
-    // ── Render: UI elements (called without map transform) ───────
     public void renderUIElements(GuiGraphics g, Font font, int mouseX, int mouseY, int sw, int sh) {
         if (open)        renderPanel(g, font, mouseX, mouseY, sw, sh);
         if (hasStatus()) renderBottomStatus(g, font, sw, sh);
@@ -162,7 +159,6 @@ public class WarnGen {
         return x + w + 6;
     }
 
-    // ── Dot (world space) ─────────────────────────────────────────
     private void renderDot(GuiGraphics g, Font font) {
         int cx = activeDotX(), cy = activeDotY(), r = 3;
         g.fill(cx-r, cy-r, cx+r, cy+r, WHITE);
@@ -182,7 +178,6 @@ public class WarnGen {
         }
     }
 
-    // ── Vector + polygon (world space) ────────────────────────────
     private void renderVector(GuiGraphics g) {
         if (dispVelX == 0 && dispVelY == 0) return;
         int framesUntilExpiry = (int)(warningDurationMinutes * 60.0 / FRAME_INTERVAL_SECONDS);
@@ -234,9 +229,6 @@ public class WarnGen {
         drawLine(g, cx,   cy-s, cx-s, cy+s, WHITE);
     }
 
-    // ── Input ─────────────────────────────────────────────────────
-    // screenX/Y: for panel and toolbar hits (screen space)
-    // worldX/Y:  for dot and polygon hits (world/map space)
     public boolean mouseClicked(Font font,
                                 double screenX, double screenY,
                                 double worldX,  double worldY,
@@ -247,7 +239,6 @@ public class WarnGen {
         if (inRect(screenX,screenY,btnNextX, btnNextY, btnNextW, btnNextH))  { nextFrame();  return true; }
         if (inRect(screenX,screenY,btnLastX, btnLastY, btnLastW, btnLastH))  { lastFrame();  return true; }
 
-        // Middle click: vertex add/delete (world space)
         if (button == 2 && polyCreated) {
             for (int i=0; i<polyVertexCount; i++) {
                 if (Math.abs(worldX-polyXs[i])<=VERTEX_HIT_RADIUS && Math.abs(worldY-polyYs[i])<=VERTEX_HIT_RADIUS) {
@@ -280,13 +271,12 @@ public class WarnGen {
             if (hitPanel(screenX,screenY,PANEL_W-13,2,10,10))                                    { open=false; return true; }
             if (hitPanel(screenX,screenY,CONTENT_X,plResetBtnY,40,12))                           { resetState(); return true; }
 
-            // Redraw box buttons
             if (hitPanel(screenX,screenY,CONTENT_X,plTrackBtnY,plTrackBtnW,11)) {
                 if (phase==2) { polyCreated=false; createPolygon(); }
                 return true;
             }
-            if (hitPanel(screenX,screenY,plWarnedBtnX,plTrackBtnY,plWarnedBtnW,11))              { return true; } // TODO: trim to jurisdiction
-            if (hitPanel(screenX,screenY,plPresetBtnX,plTrackBtnY,plPresetBtnW,11))              { return true; } // TODO: preset threat area
+            if (hitPanel(screenX,screenY,plWarnedBtnX,plTrackBtnY,plWarnedBtnW,11))              { return true; }
+            if (hitPanel(screenX,screenY,plPresetBtnX,plTrackBtnY,plPresetBtnW,11))              { return true; }
 
             if (hitPanel(screenX,screenY,CONTENT_X+TRACK_X,plTrackY0-5,100,fh(font)+4))         { trackType=0; return true; }
             if (hitPanel(screenX,screenY,CONTENT_X+TRACK_X,plTrackY1-5,100,fh(font)+4))         { trackType=1; return true; }
@@ -300,11 +290,10 @@ public class WarnGen {
             for (int i=0;i<BASIS_ITEMS.length;i++)
                 if (hitPanel(screenX,screenY,CONTENT_X,plBasisStartY+i*bih,PANEL_W-8,bih))      { selectedBasis=i; return true; }
             if (hitPanel(screenX,screenY,PANEL_W-font.width("Close")-12,plCloseBtnBottomY,font.width("Close")+8,12)) { open=false; return true; }
-            if (hitPanel(screenX,screenY,CONTENT_X,plCreateBtnY,font.width("Create Text")+8,12)) { return true; } // TODO: open WarnGenTextScreen
+            if (hitPanel(screenX,screenY,CONTENT_X,plCreateBtnY,font.width("Create Text")+8,12)) { return true; }
             if (hitPanel(screenX,screenY,0,0,PANEL_W,currentPanelH(font))) return true;
         }
 
-        // Vertex drag — world space hit
         if (polyCreated) {
             for (int i=0;i<polyVertexCount;i++) {
                 if (Math.abs(worldX-polyXs[i])<=VERTEX_HIT_RADIUS && Math.abs(worldY-polyYs[i])<=VERTEX_HIT_RADIUS) {
@@ -313,12 +302,10 @@ public class WarnGen {
             }
         }
 
-        // Dot drag — world space hit
         if (Math.abs(worldX-activeDotX())<=8 && Math.abs(worldY-activeDotY())<=8) {
             draggingDotIdx=0; return true;
         }
 
-        // Toolbar WarnGen button — screen space
         if (inRect(screenX,screenY,tbBtnX,tbBtnY,tbBtnW,tbBtnH)) { toggleOpen(); return true; }
 
         return false;
@@ -329,8 +316,6 @@ public class WarnGen {
             polyXs[draggingVertex]=(int)worldX; polyYs[draggingVertex]=(int)worldY; return true;
         }
         if (draggingPanel) {
-            // Panel is in screen space — handled via screenX/Y but we don't have screen here.
-            // Panel dragging is handled separately in caveui via mouseDragged with screenX/Y.
             return false;
         }
         if (draggingDotIdx == 0) {
@@ -351,7 +336,6 @@ public class WarnGen {
         return false;
     }
 
-    // Panel dragging uses screen coords — called by caveui separately
     public boolean mouseDraggedPanel(double screenX, double screenY, int sw, int sh) {
         if (draggingPanel) {
             panelX=(int)(screenX-dragOffX); panelY=(int)(screenY-dragOffY);
@@ -365,12 +349,12 @@ public class WarnGen {
     public void mouseReleased() {
         if (draggingDotIdx==0 && phase==0) {
             dotAX=freeDotX; dotAY=freeDotY; dotAFrame=currentFrame; phase=1;
-            prevFrame(); // auto step back so user places dotB on previous frame
+            prevFrame();
         } else if (draggingDotIdx==0 && phase==2) {
             dispVelX=velX; dispVelY=velY;
             dispDotAX=dotAX; dispDotAY=dotAY; dispDotAFrame=dotAFrame;
             if (!polyCreated) createPolygon();
-            currentFrame = dotAFrame; // return to dotA frame after polygon created
+            currentFrame = dotAFrame;
         }
         draggingPanel=false; draggingDotIdx=-1; draggingVertex=-1;
     }
@@ -384,13 +368,11 @@ public class WarnGen {
         double nx=velX/dist, ny=velY/dist;
         double perpX=-ny, perpY=nx;
 
-        // Polygon starts at dotA; breathing room at end
         double pixelAhead = Math.max(velDist*0.5, polyLength*0.05);
 
-        double sx = dotAX, sy = dotAY; // narrow tip starts at first dot position
+        double sx = dotAX, sy = dotAY;
         double ex = dotAX + nx*(polyLength+pixelAhead), ey = dotAY + ny*(polyLength+pixelAhead);
 
-        // Clockwise: start-right → end-right → end-left → start-left
         polyXs[0]=(int)(sx+perpX*POLY_HALF_W_START); polyYs[0]=(int)(sy+perpY*POLY_HALF_W_START);
         polyXs[1]=(int)(ex+perpX*POLY_HALF_W_END);   polyYs[1]=(int)(ey+perpY*POLY_HALF_W_END);
         polyXs[2]=(int)(ex-perpX*POLY_HALF_W_END);   polyYs[2]=(int)(ey-perpY*POLY_HALF_W_END);
@@ -563,9 +545,8 @@ public class WarnGen {
         return toPanelLX(sx)>=lx&&toPanelLX(sx)<lx+lw&&toPanelLY(sy)>=ly&&toPanelLY(sy)<ly+lh;
     }
     private int currentPanelH(Font font){
-        if(font==null) return 400; // fallback for clamp
+        if(font==null) return 400;
         int fh=font.lineHeight;
-        // Extra line for 2-line instructions when polyCreated
         int instrLines = polyCreated ? 2 : 1;
         return TITLE_H+3+(fh+2)*3+4+4+fh*instrLines+instrLines+fh+(polyCreated?0:3)+4
                 +4+fh+2+14+fh+4+4
