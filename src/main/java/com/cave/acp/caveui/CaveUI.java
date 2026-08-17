@@ -8,6 +8,10 @@ import org.jetbrains.annotations.NotNull;
 import com.weatherflux.client.radar.RadarMode;
 
 public class CaveUI extends Screen {
+    // Static for WarnGen to access during scroll
+    public static double lastMouseX = 0;
+    public static double lastMouseY = 0;
+
     private RadarMode radarMode = RadarMode.REFLECTIVITY;
     private boolean radarWarnings = true;
     private final CaveRadarRenderer radarRenderer = new CaveRadarRenderer();
@@ -364,7 +368,11 @@ public class CaveUI extends Screen {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         }
 
-        double factor = scrollY > 0 ? 1.1 : 1.0 / 1.1;
+        // WarnGen panel scroll has priority (only if mouse is over panel)
+        if (warnGen.mouseScrolled(scrollY)) return true;
+
+        // Try flipped: scroll up (positive) = zoom OUT, scroll down (negative) = zoom IN
+        double factor = scrollY > 0 ? (1.0 / 1.4) : 1.4;
 
         double cx = mapW / 2.0;
         double cy = mapH / 2.0;

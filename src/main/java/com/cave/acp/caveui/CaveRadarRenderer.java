@@ -78,10 +78,6 @@ public final class CaveRadarRenderer {
             }
         }
 
-        if (mode != RadarMode.CLOUD_COVERAGE) {
-            drawRings(g, cx, cy, radius, worldRange);
-        }
-
         if (showWarnings) {
             drawWarnings(g, cx, cy, radius, scale, px, pz, now);
         }
@@ -113,49 +109,6 @@ public final class CaveRadarRenderer {
                 cache[i * cols + j] = RadarField.sampleColor(mode, px, pz, wx, wz, now);
             }
         }
-    }
-
-    private void drawRings(GuiGraphics g, int cx, int cy, int radius, int worldRange) {
-        int ringCount = 4;
-        int color = 0x55FFFFFF;
-
-        for (int i = 1; i <= ringCount; i++) {
-            float frac = (float)i / (float)ringCount;
-            int r = (int)(radius * frac);
-            drawCircle(g, cx, cy, r, color);
-        }
-
-        int labelRange = worldRange;
-        String label = labelRange + "m";
-        g.drawString(Minecraft.getInstance().font, label, cx + radius + 4, cy, 0xFFFFFFFF, false);
-    }
-
-    private void drawCircle(GuiGraphics g, int cx, int cy, int r, int color) {
-        int x = r;
-        int y = 0;
-        int err = 0;
-
-        while (x >= y) {
-            plotCirclePoints(g, cx, cy, x, y, color);
-            y++;
-            if (err <= 0) {
-                err += 2 * y + 1;
-            } else {
-                x--;
-                err -= 2 * x + 1;
-            }
-        }
-    }
-
-    private void plotCirclePoints(GuiGraphics g, int cx, int cy, int x, int y, int color) {
-        g.fill(cx + x, cy + y, cx + x + 1, cy + y + 1, color);
-        g.fill(cx + y, cy + x, cx + y + 1, cy + x + 1, color);
-        g.fill(cx - y, cy + x, cx - y + 1, cy + x + 1, color);
-        g.fill(cx - x, cy + y, cx - x + 1, cy + y + 1, color);
-        g.fill(cx - x, cy - y, cx - x + 1, cy - y + 1, color);
-        g.fill(cx - y, cy - x, cx - y + 1, cy - x + 1, color);
-        g.fill(cx + y, cy - x, cx + y + 1, cy - x + 1, color);
-        g.fill(cx + x, cy - y, cx + x + 1, cy - y + 1, color);
     }
 
     private void drawWarnings(GuiGraphics g, int cx, int cy, int radius, float scale,
