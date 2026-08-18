@@ -258,7 +258,34 @@ public class WarnGen {
 
         int cy = contentTop + 4;
         cy = renderProductTypeSection(g, font, ox, cy, PANEL_W);
-        if (selectedProduct == 1) {
+        if (selectedProduct == 0) { // Tornado
+            cy = renderTypeofWarningSection0(g, font, ox, cy, PANEL_W);
+            cy = renderBasisForWarningSection0(g, font, ox, cy, PANEL_W);
+            cy = renderSelectHailSection(g, font, ox, cy, PANEL_W);
+            cy = renderLocationsSection(g, font, ox, cy, PANEL_W);
+            cy = renderCTASection(g, font, ox, cy, PANEL_W);
+        }
+        if (selectedProduct == 1) { // Severe Thunderstorm
+            cy = renderBasisForWarningSection1(g, font, ox, cy, PANEL_W);
+            cy = renderThreatSection(g, font, ox, cy, PANEL_W);
+            cy = renderSelectBelowSection(g, font, ox, cy, PANEL_W);
+            cy = renderLocationsSection(g, font, ox, cy, PANEL_W);
+            cy = renderCTASection(g, font, ox, cy, PANEL_W);
+        }
+        if (selectedProduct == 2) { // Special Weather Statement
+            cy = renderThreatSection(g, font, ox, cy, PANEL_W);
+            cy = renderBasisForWarningSection2(g, font, ox, cy, PANEL_W);
+            cy = renderSelectBelowSection(g, font, ox, cy, PANEL_W);
+            cy = renderLocationsSection(g, font, ox, cy, PANEL_W);
+            cy = renderCTASection(g, font, ox, cy, PANEL_W);
+        }
+        if (selectedProduct == 3) { // Flash Flood
+            cy = renderTypeofWarningSection3(g, font, ox, cy, PANEL_W);
+            cy = renderSelectBelowSection(g, font, ox, cy, PANEL_W);
+            cy = renderLocationsSection(g, font, ox, cy, PANEL_W);
+            cy = renderCTASection(g, font, ox, cy, PANEL_W);
+        }
+        if (selectedProduct == 4) { // Other
             cy = renderThreatSection(g, font, ox, cy, PANEL_W);
             cy = renderSelectBelowSection(g, font, ox, cy, PANEL_W);
             cy = renderLocationsSection(g, font, ox, cy, PANEL_W);
@@ -294,6 +321,122 @@ public class WarnGen {
             drawRadio(g, font, cx + 4, cy + 4, selectedProduct == i, products[i]);
             cy += fh(font) + 1;
         }
+        cy += 3;
+        sep(g, ox, cy);
+        cy += 4;
+        return cy;
+    }
+
+    private int renderSelectHailSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
+        int cx = ox + CONTENT_X;
+        g.drawString(font, "SELECT HAIL THREAT", cx, cy, TEXT_NORMAL, false);
+        cy += fh(font) + 2;
+        cy += 2;
+        String[] hail = { "NO HAIL", "Small", "Quarter (1\")", "Half Dollar (1 1/4\")",
+                "Ping Pong (1 1/2\")", "Golf Ball (1 3/4\")", "Two Inch", "Tennis Ball (2 1/2\")",
+                "Baseball (2 3/4\")", "Three Inch", "Softball (3 3/4\")", "Grapefruit (4 1/2\")", "DVD (5\")" };
+        g.drawString(font, "Hail:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false);
+        cy += fh(font) + 1;
+        for (int i = 0; i < hail.length; i++) {
+            drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, selectedThreats.contains(1000 + i), hail[i]);
+            cy += fh(font) + 1;
+        }
+        cy += 3;
+        sep(g, ox, cy);
+        cy += 4;
+        return cy;
+    }
+
+    private int renderBasisForWarningSection0(GuiGraphics g, Font font, int ox, int cy, int pw) {
+        int cx = ox + CONTENT_X;
+        g.drawString(font, "BASIS FOR WARNING", cx, cy, TEXT_NORMAL, false);
+        cy += fh(font) + 2;
+        String[] basis = { "Doppler radar indicated", "Squall line w/ embedded tornadoes", "Radar confirmed tornado (TDS sig - OBSERVED Tag)", "Trained weather spotters reported a tornado", "Law enforcement reported a tornado", "Emergency management reported a tornado", "Broadcast Media reported a tornado", "Public reported a tornado", "Waterspout moving onshore", "Spotters reported a funnel cloud" };
+        for (int i = 0; i < basis.length; i++) {
+            drawRadio(g, font, cx + 4, cy + 4, selectedProduct == i, basis[i]);
+            cy += fh(font) + 1;
+        }
+        cy += 3;
+        sep(g, ox, cy);
+        cy += 4;
+        return cy;
+    }
+
+    private int renderBasisForWarningSection1(GuiGraphics g, Font font, int ox, int cy, int pw) {
+        int cx = ox + CONTENT_X;
+        g.drawString(font, "BASIS FOR WARNING", cx, cy, TEXT_NORMAL, false);
+        cy += fh(font) + 2;
+        String[] basis = { "Doppler radar indicated", "Trained spotters reported", "Law Enforcement Reported", "Emergency Management Reported", "Broadcast Media Reported", "Public reported" };
+        for (int i = 0; i < basis.length; i++) {
+            drawRadio(g, font, cx + 4, cy + 4, selectedProduct == i, basis[i]);
+            cy += fh(font) + 1;
+        }
+        cy += 3;
+        sep(g, ox, cy);
+        cy += 4;
+        return cy;
+    }
+
+    private int renderBasisForWarningSection2(GuiGraphics g, Font font, int ox, int cy, int pw) {
+        int cx = ox + CONTENT_X;
+        g.drawString(font, "BASIS FOR WARNING", cx, cy, TEXT_NORMAL, false);
+        cy += fh(font) + 2;
+        String[] basis = { "Doppler radar indicated", "Trained spotters reported", "Law Enforcement Reported", "Emergency Management Reported", "Broadcast Media Reported", "Public reported", "Amateur Radio Operators Reported" };
+        for (int i = 0; i < basis.length; i++) {
+            drawRadio(g, font, cx + 4, cy + 4, selectedProduct == i, basis[i]);
+            cy += fh(font) + 1;
+        }
+        cy += 3;
+        sep(g, ox, cy);
+        cy += 4;
+        return cy;
+    }
+
+    private int renderBasisForWarningSection3(GuiGraphics g, Font font, int ox, int cy, int pw) {
+        int cx = ox + CONTENT_X;
+        g.drawString(font, "SOURCE", cx, cy, TEXT_NORMAL, false);
+        cy += fh(font) + 2;
+        String[] basis = { "Doppler radar indicated", "Doppler radar and automated gauges", "Trained spotters reported", "Law Enforcement Reported", "Emergency Management Reported", "Satellite estimates", "Satellite estimates and automated gauges", "Gauge reports" };
+        for (int i = 0; i < basis.length; i++) {
+            drawRadio(g, font, cx + 4, cy + 4, selectedProduct == i, basis[i]);
+            cy += fh(font) + 1;
+        }
+        cy += 3;
+        sep(g, ox, cy);
+        cy += 4;
+        return cy;
+    }
+
+    private int renderTypeofWarningSection0(GuiGraphics g, Font font, int ox, int cy, int pw) {
+        int cx = ox + CONTENT_X;
+        g.drawString(font, "TYPE OF WARNING", cx, cy, PANEL_TITLE, false);
+        cy += fh(font) + 3;
+
+        String[] warningType = { "TORNADO EMERGENCY! With approved usage through shift supervisor.", "PDS TORNADO TAG", "BASE TORNADO WARNING", "LANDSPOUT/VERY WEAK TORNADO" };
+        cy += fh(font) + 1;
+        for (int i = 0; i < warningType.length; i++) {
+            drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, selectedThreats.contains(i), warningType[i]);
+            cy += fh(font) + 1;
+        }
+
+        cy += 3;
+        sep(g, ox, cy);
+        cy += 4;
+        return cy;
+    }
+
+    private int renderTypeofWarningSection3(GuiGraphics g, Font font, int ox, int cy, int pw) {
+        int cx = ox + CONTENT_X;
+        g.drawString(font, "TYPE OF WARNING", cx, cy, PANEL_TITLE, false);
+        cy += fh(font) + 3;
+
+        String[] warningType = { "FLASH FLOOD EMERGENCY/CATASTROPHIC FLOODING", "CONSIDERABLE FLASH FLOODING", "Base flash flooding" };
+        cy += fh(font) + 1;
+        for (int i = 0; i < warningType.length; i++) {
+            drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, selectedThreats.contains(i), warningType[i]);
+            cy += fh(font) + 1;
+        }
+
         cy += 3;
         sep(g, ox, cy);
         cy += 4;
@@ -436,7 +579,7 @@ public class WarnGen {
     private void renderBottomStatus(GuiGraphics g, Font font, int sw, int sh) {
         g.pose().pushPose();
         g.pose().scale(PANEL_SCALE,PANEL_SCALE,1f);
-        String s="Interactive Warngen (Editable)";
+        String s="Warngen";
         g.drawString(font,s,(int)((sw-4)/PANEL_SCALE)-font.width(s),(int)((sh-fh(font)-2)/PANEL_SCALE),WHITE,false);
         g.pose().popPose();
     }
