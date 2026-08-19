@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
 
 import com.weatherflux.client.radar.RadarMode;
+import com.weatherflux.config.WeatherConfig;
 
 public class CaveUI extends Screen {
     // Static for WarnGen to access during scroll
@@ -45,12 +46,9 @@ public class CaveUI extends Screen {
     private int openMenu = -1;
     private final WarnGen warnGen = new WarnGen();
 
-    // Map pan / zoom (radar as workspace)
-    private double mapPanX   = 0;
-    private double mapPanY   = 0;
     private double mapZoom   = 1.0;
-    private boolean mapDragging = false;
-    private double  mapDragLastX, mapDragLastY;
+    private double mapPanX = 0;
+    private double mapPanY = 0;
 
     public CaveUI() {
         super(Component.literal("Cave UI"));
@@ -115,12 +113,22 @@ public class CaveUI extends Screen {
 
         // Workspace origin at top of radar area; radar is the workspace
         g.pose().pushPose();
-        g.pose().translate(0, mapY, 0);
 
-        // Radar zoom & pan handled inside renderer via world mapping
+        // Radar zoom handled inside renderer via world mapping
         radarRenderer.setZoom((float)mapZoom);
-        radarRenderer.setPan(mapPanX, mapPanY);
         radarRenderer.render(g, 0, 0, mapW, mapH, radarMode, radarWarnings);
+
+        // 1. Get the player's world position so WarnGen stays anchored to the radar
+        double px = this.minecraft != null && this.minecraft.player != null ? this.minecraft.player.getX() : 0.0;
+        double pz = this.minecraft != null && this.minecraft.player != null ? this.minecraft.player.getZ() : 0.0;
+
+// 2. Calculate the exact true scale used by the radar renderer
+        float exactRadY = mapH / 2.0f;
+        int worldRange = Math.round(WeatherConfig.radarDefaultRange() * (float)mapZoom);
+        double trueRadarScale = exactRadY / (double) worldRange;
+
+// 3. Pass the combined pan (player pos + map pan) and true scale to WarnGen
+        warnGen.setRadarTransform(px + mapPanX, pz + mapPanY, trueRadarScale, mapW, mapH, mapY);
 
         // WarnGen overlays in same radar/world space
         warnGen.renderMapElements(g, this.font);
@@ -254,7 +262,8 @@ public class CaveUI extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        double worldX = toWorldX(mouseX), worldY = toWorldY(mouseY);
+        double worldX = warnGen.screenToWorldX(mouseX);
+        double worldY = warnGen.screenToWorldY(mouseY);
 
         // WarnGen interactive elements (dot, polygon, vertices) have priority over panning
         if (warnGen.mouseClicked(this.font, mouseX, mouseY, worldX, worldY, button, this.width, this.height))
@@ -284,15 +293,6 @@ public class CaveUI extends Screen {
             }
             openMenu=-1; return true;
         }
-
-        // Start map drag if left-click in map area and WarnGen didn't consume it
-        if (button == 0 && mouseY >= mapAreaY()) {
-            mapDragging = true;
-            mapDragLastX = mouseX;
-            mapDragLastY = mouseY;
-            return true;
-        }
-
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
@@ -329,30 +329,20 @@ public class CaveUI extends Screen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        double worldX = toWorldX(mouseX);
-        double worldY = toWorldY(mouseY);
+        double worldX = warnGen.screenToWorldX(mouseX);
+        double worldY = warnGen.screenToWorldY(mouseY);
 
         // Panel drag uses screen coords
         if (warnGen.mouseDraggedPanel(mouseX, mouseY, this.width, this.height)) return true;
 
         // Map element drag uses world coords
-        if (warnGen.mouseDragged(this.font, worldX, worldY, this.width, this.height)) return true;
-
-        // Map background pan (only if nothing draggable is active)
-        if (mapDragging) {
-            mapPanX -= deltaX / mapZoom;
-            mapPanY -= deltaY / mapZoom;
-            mapDragLastX = mouseX;
-            mapDragLastY = mouseY;
-            return true;
-        }
+        warnGen.mouseDragged(this.font, mouseX, mouseY, this.width, this.height);
 
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        mapDragging = false;
         warnGen.mouseReleased();
         return super.mouseReleased(mouseX, mouseY, button);
     }
@@ -380,14 +370,10 @@ public class CaveUI extends Screen {
         double sy = mouseY - mapY;
 
         // Current world coords under cursor
-        double wx = (sx - cx) / mapZoom + mapPanX;
-        double wy = (sy - cy) / mapZoom + mapPanY;
+        double wx = (sx - cx) / mapZoom;
+        double wy = (sy - cy) / mapZoom;
 
         mapZoom = Math.clamp(mapZoom * factor, 0.1, 10.0);
-
-        // Adjust pan so same world point stays under cursor
-        mapPanX = wx - (sx - cx) / mapZoom;
-        mapPanY = wy - (sy - cy) / mapZoom;
 
         return true;
     }

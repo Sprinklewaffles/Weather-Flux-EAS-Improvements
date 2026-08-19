@@ -7,16 +7,19 @@ import com.weatherflux.client.radar.CycloneWarnings;
 import com.weatherflux.client.ClientWeatherState;
 import com.weatherflux.config.WeatherConfig;
 import com.weatherflux.network.CycloneSnapshot;
-import com.weatherflux.weather.Atmosphere;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.level.Level;
 
+import java.util.List;
+
 public final class CaveRadarRenderer {
 
     private int[] cache;
-    private int cacheRadius;
+    private int cacheRadX;
+    private int cacheRadY;
     private int cacheCols;
+    private int cacheRows;
     private int cacheRange;
     private long lastScan = Long.MIN_VALUE;
     private RadarMode cacheMode;
@@ -24,6 +27,8 @@ public final class CaveRadarRenderer {
     private float zoom = 1.0f;
     private double panX = 0.0;
     private double panY = 0.0;
+
+    private static final int STEP = 4;
 
     public void setZoom(float zoom) {
         this.zoom = zoom;
@@ -45,74 +50,208 @@ public final class CaveRadarRenderer {
         int cx = mapX + mapW / 2;
         int cy = mapY + mapH / 2;
 
-        // Circle fills horizontally, centered vertically, clipped by workspace
-        int radius = mapW / 2;
+        // Exact mathematical radius for accurate visual scaling
+        float exactRadY = mapH / 2.0f;
+
+        // Pad the loop boundaries by STEP to prevent 1-3 pixel gaps at the edges from integer division.
+        // CaveUI's scissor will neatly clip the overflow.
+        int radX = (mapW / 2) + STEP;
+        int radY = (mapH / 2) + STEP;
 
         int worldRange = Math.round(WeatherConfig.radarDefaultRange() * zoom);
-        float scale = (float) radius / (float) worldRange;
 
-        g.fill(cx - radius, cy - radius, cx + radius, cy + radius, 0xCC000000);
+        // Base scale on exactRadY so the padding doesn't skew the image
+        float scale = exactRadY / (float) worldRange;
+
+        // Fill background using exact map bounds rather than radius math to guarantee no gaps
+        g.fill(mapX, mapY, mapX + mapW, mapY + mapH, 0xCC000000);
 
         double px = mc.player != null ? mc.player.getX() : 0.0;
         double pz = mc.player != null ? mc.player.getZ() : 0.0;
         long now = mc.level.getGameTime();
 
-        if (cache == null || cacheRadius != radius || cacheMode != mode ||
-                cacheRange != worldRange || now - lastScan >= WeatherConfig.radarUpdateTicks()) {
-            rescan(radius, scale, worldRange, px, pz, now, mode);
+        if (cache == null ||
+                cacheRadX != radX ||
+                cacheRadY != radY ||
+                cacheMode != mode ||
+                cacheRange != worldRange ||
+                now - lastScan >= WeatherConfig.radarUpdateTicks()) {
+
+            rescan(radX, radY, scale, worldRange, px, pz, now, mode);
         }
 
-        int cols = cacheCols;
-        for (int sx = -radius; sx < radius; sx += 4) {
-            for (int sy = -radius; sy < radius; sy += 4) {
-                int i = (sx + radius) / 4;
-                int j = (sy + radius) / 4;
-                int color = cache[i * cols + j];
+        int rows = cacheRows;
+
+        for (int sx = -radX; sx < radX; sx += STEP) {
+            for (int sy = -radY; sy < radY; sy += STEP) {
+                int i = (sx + radX) / STEP;
+                int j = (sy + radY) / STEP;
+                int color = cache[i * rows + j];
+
                 if ((color >>> 24) >= 8) {
-                    int x = cx + sx;
-                    int y = cy + sy;
-                    if (x >= mapX && x + 4 <= mapX + mapW && y >= mapY && y + 4 <= mapY + mapH) {
-                        g.fill(x, y, x + 4, y + 4, color);
-                    }
+                    double screenX = cx + sx - panX * scale;
+                    double screenY = cy + sy - panY * scale;
+
+                    g.fill(
+                            (int) screenX,
+                            (int) screenY,
+                            (int) screenX + STEP,
+                            (int) screenY + STEP,
+                            color
+                    );
                 }
             }
         }
 
         if (showWarnings) {
-            drawWarnings(g, cx, cy, radius, scale, px, pz, now);
+            drawWarnings(g, cx, cy, radX, radY, scale, px, pz, now);
         }
     }
 
-    private void rescan(int radius, float scale, int worldRange,
+    private void rescan(int radX, int radY, float scale, int worldRange,
                         double px, double pz, long now, RadarMode mode) {
 
-        int cols = 2 * radius / 4 + 2;
-        cache = new int[cols * cols];
+        int cols = 2 * radX / STEP + 2;
+        int rows = 2 * radY / STEP + 2;
+
+        cache = new int[cols * rows];
         cacheCols = cols;
-        cacheRadius = radius;
+        cacheRows = rows;
+        cacheRadX = radX;
+        cacheRadY = radY;
         cacheMode = mode;
         cacheRange = worldRange;
         lastScan = now;
 
         float invScale = 1.0f / scale;
 
-        // Pan in world space: radar center moves with panning
-        double centerOffsetX = panX;
-        double centerOffsetZ = panY;
-
-        for (int sx = -radius; sx < radius; sx += 4) {
-            for (int sy = -radius; sy < radius; sy += 4) {
-                double wx = px + centerOffsetX + (sx * invScale);
-                double wz = pz + centerOffsetZ + (sy * invScale);
-                int i = (sx + radius) / 4;
-                int j = (sy + radius) / 4;
-                cache[i * cols + j] = RadarField.sampleColor(mode, px, pz, wx, wz, now);
+        for (int sx = -radX; sx < radX; sx += STEP) {
+            for (int sy = -radY; sy < radY; sy += STEP) {
+                double wx = px + sx * invScale;
+                double wz = pz + sy * invScale;
+                int i = (sx + radX) / STEP;
+                int j = (sy + radY) / STEP;
+                cache[i * rows + j] = RadarField.sampleColor(mode, px, pz, wx, wz, now);
             }
         }
     }
 
-    private void drawWarnings(GuiGraphics g, int cx, int cy, int radius, float scale,
-                              double px, double pz, long now) {
-        // Placeholder for future warning overlays
+    private void drawWarnings(GuiGraphics g, int cx, int cy, int radX, int radY,
+                              float scale, double px, double pz, long now) {
+
+        drawCycloneWarnings(g, cx, cy, radX, radY, scale, px, pz, now);
+
+        int maxRad = Math.max(radX, radY);
+
+        for (RadarWarnings.WarnPoly wp : RadarWarnings.get(
+                ClientWeatherState.cells(),
+                ClientWeatherState.tornadoes,
+                ClientWeatherState.windDir,
+                now)) {
+
+            float[] sx = new float[4];
+            float[] sy = new float[4];
+
+            for (int k = 0; k < 4; ++k) {
+                sx[k] = (float) ((wp.xs()[k] - px) * scale);
+                sy[k] = (float) ((wp.zs()[k] - pz) * scale);
+            }
+
+            for (int k = 0; k < 4; ++k) {
+                int n = (k + 1) % 4;
+                float[] c = RadarWarnings.clip(
+                        sx[k], sy[k],
+                        sx[n], sy[n],
+                        -maxRad, maxRad
+                );
+                if (c != null) {
+                    drawLine(g,
+                            cx + c[0], cy + c[1],
+                            cx + c[2], cy + c[3],
+                            2.0f, wp.argb());
+                }
+            }
+        }
+    }
+
+    private void drawCycloneWarnings(GuiGraphics g, int cx, int cy, int radX, int radY,
+                                     float scale, double px, double pz, long now) {
+
+        List<CycloneSnapshot> cyclones = ClientWeatherState.cyclones();
+        if (cyclones.isEmpty()) return;
+
+        int maxRad = Math.max(radX, radY);
+
+        for (RadarWarnings.WarnPoly wp : CycloneWarnings.polys(cyclones, now)) {
+            float[] xs = new float[4];
+            float[] ys = new float[4];
+
+            for (int k = 0; k < 4; ++k) {
+                xs[k] = (float) ((wp.xs()[k] - px) * scale);
+                ys[k] = (float) ((wp.zs()[k] - pz) * scale);
+            }
+
+            float[][] clipped = CycloneWarnings.clipPoly(xs, ys, -maxRad, maxRad);
+            if (clipped != null) {
+                fillPoly(g, clipped, cx, cy, wp.argb() & 0xFFFFFF | 0x38000000);
+            }
+
+            for (int k = 0; k < 4; ++k) {
+                int n = (k + 1) % 4;
+                float[] c = RadarWarnings.clip(xs[k], ys[k], xs[n], ys[n], -maxRad, maxRad);
+                if (c != null) {
+                    drawLine(g,
+                            cx + c[0], cy + c[1],
+                            cx + c[2], cy + c[3],
+                            2.0f, wp.argb());
+                }
+            }
+        }
+    }
+
+    private static void fillPoly(GuiGraphics g, float[][] poly, float ox, float oy, int argb) {
+        var mc = Minecraft.getInstance();
+        var vc = mc.renderBuffers().bufferSource().getBuffer(net.minecraft.client.renderer.RenderType.gui());
+        var m = g.pose().last().pose();
+
+        int a = argb >>> 24 & 255;
+        int r = argb >> 16 & 255;
+        int gr = argb >> 8 & 255;
+        int b = argb & 255;
+
+        float[] xs = poly[0];
+        float[] ys = poly[1];
+        int n = xs.length;
+        float area2 = 0.0f;
+
+        for (int i = 0; i < n; ++i) {
+            int j = (i + 1) % n;
+            area2 += xs[i] * ys[j] - xs[j] * ys[i];
+        }
+
+        boolean flip = area2 > 0.0f;
+
+        for (int i = 1; i + 1 < n; ++i) {
+            int ib = flip ? i + 1 : i;
+            int ic = flip ? i : i + 1;
+            vc.addVertex(m, ox + xs[0], oy + ys[0], 0.0f).setColor(r, gr, b, a);
+            vc.addVertex(m, ox + xs[ib], oy + ys[ib], 0.0f).setColor(r, gr, b, a);
+            vc.addVertex(m, ox + xs[ic], oy + ys[ic], 0.0f).setColor(r, gr, b, a);
+            vc.addVertex(m, ox + xs[ic], oy + ys[ic], 0.0f).setColor(r, gr, b, a);
+        }
+    }
+
+    private void drawLine(GuiGraphics g, float x0, float y0, float x1, float y1, float thick, int color) {
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        float len = (float) Math.sqrt(dx * dx + dy * dy);
+        if (len < 1.0e-4f) return;
+
+        int t = Math.max(1, Math.round(thick));
+        g.pose().pushPose();
+        g.pose().translate(x0, y0, 0.0f);
+        g.pose().mulPose(com.mojang.math.Axis.ZP.rotation((float) Math.atan2(dy, dx)));
+        g.fill(0, -t / 2, Math.round(len), t / 2 + 1, color);
+        g.pose().popPose();
     }
 }
