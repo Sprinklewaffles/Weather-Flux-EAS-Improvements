@@ -116,6 +116,7 @@ public class CaveUI extends Screen {
 
         // Radar zoom handled inside renderer via world mapping
         radarRenderer.setZoom((float)mapZoom);
+        radarRenderer.setPan(mapPanX, mapPanY);
         radarRenderer.render(g, 0, 0, mapW, mapH, radarMode, radarWarnings);
 
         // 1. Get the player's world position so WarnGen stays anchored to the radar
@@ -335,8 +336,24 @@ public class CaveUI extends Screen {
         // Panel drag uses screen coords
         if (warnGen.mouseDraggedPanel(mouseX, mouseY, this.width, this.height)) return true;
 
-        // Map element drag uses world coords
-        warnGen.mouseDragged(this.font, mouseX, mouseY, this.width, this.height);
+        // Map element drag uses world coords (conditionally return if WarnGen handles it)
+        if (warnGen.mouseDragged(this.font, mouseX, mouseY, this.width, this.height)) {
+            return true;
+        }
+
+        // If WarnGen didn't consume the drag, pan the map!
+        int mapY = mapAreaY();
+        if (mouseY >= mapY) {
+            int mapH = this.height - mapY;
+            float exactRadY = mapH / 2.0f;
+            int worldRange = Math.round(WeatherConfig.radarDefaultRange() * (float)mapZoom);
+            double trueRadarScale = exactRadY / (double) worldRange;
+
+            // Move the pan state (subtracting because moving mouse right pulls view left)
+            mapPanX -= deltaX / trueRadarScale;
+            mapPanY -= deltaY / trueRadarScale;
+            return true;
+        }
 
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
     }

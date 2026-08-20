@@ -27,6 +27,8 @@ public final class CaveRadarRenderer {
     private float zoom = 1.0f;
     private double panX = 0.0;
     private double panY = 0.0;
+    private double cachePanX = 0;
+    private double cachePanY = 0;
 
     private static final int STEP = 4;
 
@@ -50,34 +52,36 @@ public final class CaveRadarRenderer {
         int cx = mapX + mapW / 2;
         int cy = mapY + mapH / 2;
 
-        // Exact mathematical radius for accurate visual scaling
         float exactRadY = mapH / 2.0f;
-
-        // Pad the loop boundaries by STEP to prevent 1-3 pixel gaps at the edges from integer division.
-        // CaveUI's scissor will neatly clip the overflow.
         int radX = (mapW / 2) + STEP;
         int radY = (mapH / 2) + STEP;
 
         int worldRange = Math.round(WeatherConfig.radarDefaultRange() * zoom);
-
-        // Base scale on exactRadY so the padding doesn't skew the image
         float scale = exactRadY / (float) worldRange;
 
-        // Fill background using exact map bounds rather than radius math to guarantee no gaps
         g.fill(mapX, mapY, mapX + mapW, mapY + mapH, 0xCC000000);
 
         double px = mc.player != null ? mc.player.getX() : 0.0;
         double pz = mc.player != null ? mc.player.getZ() : 0.0;
+
+        // Add pan directly to the world sampling center
+        double centerX = px + panX;
+        double centerZ = pz + panY;
         long now = mc.level.getGameTime();
 
+        // Check if the pan cache has changed so it rescans immediately when panning
         if (cache == null ||
                 cacheRadX != radX ||
                 cacheRadY != radY ||
                 cacheMode != mode ||
                 cacheRange != worldRange ||
+                cachePanX != panX ||
+                cachePanY != panY ||
                 now - lastScan >= WeatherConfig.radarUpdateTicks()) {
 
-            rescan(radX, radY, scale, worldRange, px, pz, now, mode);
+            rescan(radX, radY, scale, worldRange, centerX, centerZ, now, mode);
+            cachePanX = panX;
+            cachePanY = panY;
         }
 
         int rows = cacheRows;
@@ -89,22 +93,18 @@ public final class CaveRadarRenderer {
                 int color = cache[i * rows + j];
 
                 if ((color >>> 24) >= 8) {
-                    double screenX = cx + sx - panX * scale;
-                    double screenY = cy + sy - panY * scale;
+                    // We no longer subtract panX * scale here because the cache is naturally centered
+                    double screenX = cx + sx;
+                    double screenY = cy + sy;
 
-                    g.fill(
-                            (int) screenX,
-                            (int) screenY,
-                            (int) screenX + STEP,
-                            (int) screenY + STEP,
-                            color
-                    );
+                    g.fill((int) screenX, (int) screenY, (int) screenX + STEP, (int) screenY + STEP, color);
                 }
             }
         }
 
         if (showWarnings) {
-            drawWarnings(g, cx, cy, radX, radY, scale, px, pz, now);
+            // Pass the panned center to warnings instead of raw player position
+            drawWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ, now);
         }
     }
 
@@ -137,24 +137,18 @@ public final class CaveRadarRenderer {
     }
 
     private void drawWarnings(GuiGraphics g, int cx, int cy, int radX, int radY,
-                              float scale, double px, double pz, long now) {
+                              float scale, double centerX, double centerZ, long now) {
 
-        drawCycloneWarnings(g, cx, cy, radX, radY, scale, px, pz, now);
-
+        drawCycloneWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ, now);
         int maxRad = Math.max(radX, radY);
 
-        for (RadarWarnings.WarnPoly wp : RadarWarnings.get(
-                ClientWeatherState.cells(),
-                ClientWeatherState.tornadoes,
-                ClientWeatherState.windDir,
-                now)) {
-
+        for (RadarWarnings.WarnPoly wp : RadarWarnings.get(ClientWeatherState.cells(), ClientWeatherState.tornadoes, ClientWeatherState.windDir, now)) {
             float[] sx = new float[4];
             float[] sy = new float[4];
 
             for (int k = 0; k < 4; ++k) {
-                sx[k] = (float) ((wp.xs()[k] - px) * scale);
-                sy[k] = (float) ((wp.zs()[k] - pz) * scale);
+                sx[k] = (float) ((wp.xs()[k] - centerX) * scale); // Use centerX
+                sy[k] = (float) ((wp.zs()[k] - centerZ) * scale); // Use centerZ
             }
 
             for (int k = 0; k < 4; ++k) {
