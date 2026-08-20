@@ -911,6 +911,13 @@ public class WarnGen {
             return true;
         }
 
+        // Polygon vertex dragging
+        if (draggingVertex >= 0 && polyCreated) {
+            polyXs[draggingVertex] = wx;
+            polyYs[draggingVertex] = wy;
+            return true;
+        }
+
         // Dot dragging (phase logic)
         if (draggingDotIdx == 0) {
             switch (phase) {
