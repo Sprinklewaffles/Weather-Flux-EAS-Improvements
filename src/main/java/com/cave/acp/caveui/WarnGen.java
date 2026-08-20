@@ -16,8 +16,12 @@ public class WarnGen {
     private static final int    LIST_SEL      = 0xFF3B78D4;
     private static final int    WHITE         = 0xFFFFFFFF;
 
-    private static final int    PANEL_W   = 400;
-    private static final int    PANEL_H   = 500;
+    private int panelW = 400;
+    private int panelH = 500;
+
+    private boolean resizingPanel = false;
+    private int resizeMode = 0; // 1 = right edge, 2 = bottom edge, 3 = bottom-right corner
+    private static final int RESIZE_MARGIN = 8;
     private static final int    TITLE_H   = 14;
     private static final int    CONTENT_X = 4;
     private static final int    SECTION_INDENT = 12;
@@ -100,6 +104,10 @@ public class WarnGen {
         freeDotY = 0;
         panelY   = topOffset + 4;
         mapAreaY = topOffset;
+
+        // Proportional Sizing
+        panelW = (int) Math.max(400, (screenWidth * 0.3) / PANEL_SCALE);
+        panelH = (int) Math.max(500, (screenHeight * 0.6) / PANEL_SCALE);
     }
 
     public void setRadarTransform(double panX, double panY, double zoom, int mapW, int mapH, int mapY) {
@@ -151,7 +159,7 @@ public class WarnGen {
         // Check if mouse is actually over panel (will be set during render)
         double mx = CaveUI.lastMouseX - panelX;
         double my = CaveUI.lastMouseY - panelY;
-        if (mx < 0 || mx >= PANEL_W * PANEL_SCALE || my < 0 || my >= PANEL_H * PANEL_SCALE) {
+        if (mx < 0 || mx >= panelW * PANEL_SCALE || my < 0 || my >= panelH * PANEL_SCALE) {
             return false;  // Mouse not over panel, don't consume scroll
         }
         scrollOffset += (int)(scrollY * 15);
@@ -327,21 +335,21 @@ public class WarnGen {
         g.pose().scale(PANEL_SCALE, PANEL_SCALE, 1f);
         int ox=(int)(panelX/PANEL_SCALE), oy=(int)(panelY/PANEL_SCALE);
 
-        g.fill(ox+2,oy+2,ox+PANEL_W+2,oy+PANEL_H+2,0x55000000);
-        g.fill(ox,oy,ox+PANEL_W,oy+PANEL_H,PANEL_BG);
-        g.fill(ox,oy,ox+PANEL_W,oy+1,PANEL_BDR); g.fill(ox,oy,ox+1,oy+PANEL_H,PANEL_BDR);
-        g.fill(ox+PANEL_W-1,oy,ox+PANEL_W,oy+PANEL_H,PANEL_BDR); g.fill(ox,oy+PANEL_H-1,ox+PANEL_W,oy+PANEL_H,PANEL_BDR);
-        g.fill(ox+1,oy+1,ox+PANEL_W-1,oy+TITLE_H,PANEL_TITLE);
+        g.fill(ox+2,oy+2,ox+panelW+2,oy+panelH+2,0x55000000);
+        g.fill(ox,oy,ox+panelW,oy+panelH,PANEL_BG);
+        g.fill(ox,oy,ox+panelW,oy+1,PANEL_BDR); g.fill(ox,oy,ox+1,oy+panelH,PANEL_BDR);
+        g.fill(ox+panelW-1,oy,ox+panelW,oy+panelH,PANEL_BDR); g.fill(ox,oy+panelH-1,ox+panelW,oy+panelH,PANEL_BDR);
+        g.fill(ox+1,oy+1,ox+panelW-1,oy+TITLE_H,PANEL_TITLE);
         g.drawString(font,"WarnGen",ox+5,oy+(TITLE_H-fh(font))/2,WHITE,false);
 
-        int cbX=ox+PANEL_W-13,cbY=oy+2;
+        int cbX=ox+panelW-13,cbY=oy+2;
         g.fill(cbX,cbY,cbX+10,cbY+10,0xFFCC2020); g.drawString(font,"\u00D7",cbX+2,cbY+1,WHITE,false);
 
         // Clip and render scrollable content - use SCREEN SPACE (unscaled) for scissor
         int contentLeft = (int)(panelX + CONTENT_X * PANEL_SCALE);
         int contentTop = (int)(panelY + TITLE_H * PANEL_SCALE);
-        int contentW = (int)(PANEL_W * PANEL_SCALE - 20);
-        int contentH = (int)((PANEL_H - TITLE_H - 20) * PANEL_SCALE);
+        int contentW = (int)(panelW * PANEL_SCALE - 20);
+        int contentH = (int)((panelH - TITLE_H - 20) * PANEL_SCALE);
         int contentRight = contentLeft + contentW;
         int contentBottom = contentTop + contentH;
 
@@ -352,34 +360,34 @@ public class WarnGen {
         int cy = (int)(contentTop / PANEL_SCALE) + 4;
 
         // Top sections (in order per Image 1)
-        cy = renderResetTrackingSection(g, font, ox, cy, PANEL_W);
-        cy = renderTrackTypeSection(g, font, ox, cy, PANEL_W);
-        cy = renderEditModeSection(g, font, ox, cy, PANEL_W);
-        cy = renderInstructionsSection(g, font, ox, cy, PANEL_W);
-        cy = renderRedrawBoxSection(g, font, ox, cy, PANEL_W);
-        cy = renderWarnedAreaSection(g, font, ox, cy, PANEL_W);
-        cy = renderPresetThreatSection(g, font, ox, cy, PANEL_W);
+        cy = renderResetTrackingSection(g, font, ox, cy, panelW);
+        cy = renderTrackTypeSection(g, font, ox, cy, panelW);
+        cy = renderEditModeSection(g, font, ox, cy, panelW);
+        cy = renderInstructionsSection(g, font, ox, cy, panelW);
+        cy = renderRedrawBoxSection(g, font, ox, cy, panelW);
+        cy = renderWarnedAreaSection(g, font, ox, cy, panelW);
+        cy = renderPresetThreatSection(g, font, ox, cy, panelW);
 
         // Product type
-        cy = renderProductTypeSection(g, font, ox, cy, PANEL_W);
+        cy = renderProductTypeSection(g, font, ox, cy, panelW);
 
         // Time range
-        cy = renderTimeRangeSection(g, font, ox, cy, PANEL_W);
+        cy = renderTimeRangeSection(g, font, ox, cy, panelW);
 
         // Basis for warning
-        cy = renderBasisForWarningSection(g, font, ox, cy, PANEL_W);
+        cy = renderBasisForWarningSection(g, font, ox, cy, panelW);
 
         // Content sections based on product type
         if (selectedProduct == 1) {
-            cy = renderThreatSection(g, font, ox, cy, PANEL_W);
-            cy = renderSelectBelowSection(g, font, ox, cy, PANEL_W);
-            cy = renderLocationsSection(g, font, ox, cy, PANEL_W);
-            cy = renderCTASection(g, font, ox, cy, PANEL_W);
+            cy = renderThreatSection(g, font, ox, cy, panelW);
+            cy = renderSelectBelowSection(g, font, ox, cy, panelW);
+            cy = renderLocationsSection(g, font, ox, cy, panelW);
+            cy = renderCTASection(g, font, ox, cy, panelW);
         } else {
-            cy = renderThreatSection(g, font, ox, cy, PANEL_W);
-            cy = renderSelectBelowSection(g, font, ox, cy, PANEL_W);
-            cy = renderLocationsSection(g, font, ox, cy, PANEL_W);
-            cy = renderCTASection(g, font, ox, cy, PANEL_W);
+            cy = renderThreatSection(g, font, ox, cy, panelW);
+            cy = renderSelectBelowSection(g, font, ox, cy, panelW);
+            cy = renderLocationsSection(g, font, ox, cy, panelW);
+            cy = renderCTASection(g, font, ox, cy, panelW);
         }
 
         maxScroll = Math.max(0, cy - contentBottom);
@@ -391,13 +399,13 @@ public class WarnGen {
         if (maxScroll > 0) {
             int scrollBarH = Math.max(10, (int)((float)contentH / (cy - contentTop) * contentH));
             int scrollBarY = contentTop + (int)((float)scrollOffset / maxScroll * (contentH - scrollBarH));
-            g.fill(ox+PANEL_W-8, scrollBarY, ox+PANEL_W-2, scrollBarY+scrollBarH, 0xFF888888);
+            g.fill(ox+panelW-8, scrollBarY, ox+panelW-2, scrollBarY+scrollBarH, 0xFF888888);
         }
 
         // Bottom buttons (not scrolled)
-        int btnY = oy + PANEL_H - 16;
+        int btnY = oy + panelH - 16;
         flatBtn(g, font, ox+CONTENT_X, btnY, font.width("Create Text")+8, 12, "Create Text");
-        flatBtn(g, font, ox+PANEL_W-font.width("Close")-12, btnY, font.width("Close")+8, 12, "Close");
+        flatBtn(g, font, ox+panelW-font.width("Close")-12, btnY, font.width("Close")+8, 12, "Close");
 
         g.pose().popPose();
     }
@@ -748,36 +756,41 @@ public class WarnGen {
 
         // Vertex dragging detection
         if (button == 0 && polyCreated) {
-            // We want a hit radius that matches your other vertex interactions
             double hitRadius = VERTEX_HIT_RADIUS / radarZoom;
-
             for (int i = 0; i < polyVertexCount; i++) {
                 if (Math.abs(worldX - polyXs[i]) <= hitRadius && Math.abs(worldY - polyYs[i]) <= hitRadius) {
                     draggingVertex = i;
-                    return true; // Consume the click
+                    return true;
                 }
             }
         }
 
         if (open) {
             // Check if click is over close button
-            if (hitPanel(screenX,screenY,PANEL_W-13,2,10,10)) { open=false; return true; }
+            if (hitPanel(screenX,screenY,panelW-13,2,10,10)) { open=false; return true; }
+
+            double panelLX = toPanelLX(screenX);
+            double panelLY = toPanelLY(screenY);
+
+            // --- NEW RESIZE DETECTION ---
+            if (panelLX >= panelW - RESIZE_MARGIN && panelLY >= panelH - RESIZE_MARGIN && panelLX <= panelW && panelLY <= panelH) {
+                resizingPanel = true; resizeMode = 3; return true; // Bottom-Right Corner
+            } else if (panelLX >= panelW - RESIZE_MARGIN && panelLX <= panelW && panelLY >= 0 && panelLY <= panelH) {
+                resizingPanel = true; resizeMode = 1; return true; // Right Edge
+            } else if (panelLY >= panelH - RESIZE_MARGIN && panelLY <= panelH && panelLX >= 0 && panelLX <= panelW) {
+                resizingPanel = true; resizeMode = 2; return true; // Bottom Edge
+            }
+
             // Check if click is over panel title bar (drag)
-            if (hitPanel(screenX,screenY,0,0,PANEL_W-26,TITLE_H)) {
+            if (hitPanel(screenX,screenY,0,0,panelW-26,TITLE_H)) {
                 draggingPanel=true; dragOffX=(int)(screenX-panelX); dragOffY=(int)(screenY-panelY); return true;
             }
 
             // Only consume clicks that are WITHIN the panel bounds
-            if (hitPanel(screenX,screenY,0,0,PANEL_W,PANEL_H)) {
-                // Handle checkbox/radio clicks within panel
-                double panelLX = toPanelLX(screenX);
-                double panelLY = toPanelLY(screenY);
-
-                // Calculate absolute scaled coordinates for the checkboxes and apply the scroll offset
+            if (hitPanel(screenX,screenY,0,0,panelW,panelH)) {
                 double absScrolledLX = screenX / PANEL_SCALE;
                 double absScrolledLY = (screenY / PANEL_SCALE) + scrollOffset;
 
-                // Click on product type radio buttons (approximate)
                 if (panelLX >= CONTENT_X && panelLX < CONTENT_X + 300 && panelLY >= 25 && panelLY < 75) {
                     int idx = (int)((panelLY - 25) / 11);
                     if (idx >= 0 && idx < 5) {
@@ -786,151 +799,75 @@ public class WarnGen {
                     }
                 }
 
-                // Check if any stored checkbox was clicked
                 for (java.util.Map.Entry<String, int[]> entry : checkboxPositions.entrySet()) {
                     String id = entry.getKey();
                     int[] pos = entry.getValue();
                     int cbX = pos[0], cbY = pos[1], cbW = pos[2], cbH = pos[3];
 
-                    // Check if click is on checkbox using absolute scrolled coordinates
                     if (absScrolledLX >= cbX && absScrolledLX < cbX + cbW + 200 && absScrolledLY >= cbY && absScrolledLY < cbY + cbH + 5) {
-                        // Toggle checkbox based on ID
                         if (id.startsWith("wind_")) {
                             int idx = Integer.parseInt(id.substring(5));
-                            if (selectedThreats.contains(idx)) {
-                                selectedThreats.remove(idx);
-                            } else {
-                                selectedThreats.add(idx);
-                            }
+                            if (selectedThreats.contains(idx)) selectedThreats.remove(idx);
+                            else selectedThreats.add(idx);
                             return true;
                         }
                         if (id.equals("duration_dropdown_toggle")) {
-                            durationDropdownOpen = !durationDropdownOpen;
-                            return true;
+                            durationDropdownOpen = !durationDropdownOpen; return true;
                         }
                         if (id.startsWith("duration_opt_")) {
                             warningDurationMinutes = Integer.parseInt(id.substring(13));
                             durationDropdownOpen = false;
-                            // If a polygon already exists, regenerate it with the new length multiplier!
-                            if (phase >= 2) {
-                                createPolygon();
-                            }
+                            if (phase >= 2) createPolygon();
                             return true;
                         }
                         if (id.startsWith("hail_")) {
                             int idx = 1000 + Integer.parseInt(id.substring(5));
-                            if (selectedThreats.contains(idx)) {
-                                selectedThreats.remove(idx);
-                            } else {
-                                selectedThreats.add(idx);
-                            }
+                            if (selectedThreats.contains(idx)) selectedThreats.remove(idx);
+                            else selectedThreats.add(idx);
                             return true;
                         }
-                        if (id.equals("tornado_tag")) {
-                            tornadoTag = !tornadoTag;
-                            return true;
-                        }
-                        if (id.equals("hail_observed")) {
-                            severeHailObserved = !severeHailObserved;
-                            return true;
-                        }
-                        if (id.equals("wind_observed")) {
-                            severeWindObserved = !severeWindObserved;
-                            return true;
-                        }
-                        if (id.equals("additional_reports")) {
-                            additionalReports = !additionalReports;
-                            return true;
-                        }
+                        if (id.equals("tornado_tag")) { tornadoTag = !tornadoTag; return true; }
+                        if (id.equals("hail_observed")) { severeHailObserved = !severeHailObserved; return true; }
+                        if (id.equals("wind_observed")) { severeWindObserved = !severeWindObserved; return true; }
+                        if (id.equals("additional_reports")) { additionalReports = !additionalReports; return true; }
                         if (id.startsWith("cta_")) {
                             int idx = Integer.parseInt(id.substring(4));
-                            if (selectedCTAs.contains(idx)) {
-                                selectedCTAs.remove(idx);
-                            } else {
-                                selectedCTAs.add(idx);
-                            }
+                            if (selectedCTAs.contains(idx)) selectedCTAs.remove(idx);
+                            else selectedCTAs.add(idx);
                             return true;
                         }
-                        if (id.equals("report_law")) {
-                            reportToLaw = !reportToLaw;
-                            return true;
-                        }
+                        if (id.equals("report_law")) { reportToLaw = !reportToLaw; return true; }
                         if (id.startsWith("special_cta_")) {
                             int idx = Integer.parseInt(id.substring(12));
-                            if (selectedSpecialCTAs.contains(idx)) {
-                                selectedSpecialCTAs.remove(idx);
-                            } else {
-                                selectedSpecialCTAs.add(idx);
-                            }
+                            if (selectedSpecialCTAs.contains(idx)) selectedSpecialCTAs.remove(idx);
+                            else selectedSpecialCTAs.add(idx);
                             return true;
                         }
                         if (id.startsWith("misc_cta_")) {
                             int idx = Integer.parseInt(id.substring(9));
-                            if (selectedMiscCTAs.contains(idx)) {
-                                selectedMiscCTAs.remove(idx);
-                            } else {
-                                selectedMiscCTAs.add(idx);
-                            }
+                            if (selectedMiscCTAs.contains(idx)) selectedMiscCTAs.remove(idx);
+                            else selectedMiscCTAs.add(idx);
                             return true;
                         }
-                        if (id.equals("warned_area")) {
-                            warnedAreaVisible = !warnedAreaVisible;
-                            return true;
-                        }
-                        if (id.equals("reset")) {
-                            resetState();
-                            return true;
-                        }
-                        if (id.equals("track_single")) {
-                            selectedTrackType = 0;
-                            return true;
-                        }
-                        if (id.equals("track_line")) {
-                            selectedTrackType = 1;
-                            return true;
-                        }
-                        if (id.equals("edit_box")) {
-                            selectedEditMode = 0;
-                            return true;
-                        }
-                        if (id.equals("edit_track")) {
-                            selectedEditMode = 1;
-                            return true;
-                        }
-                        if (id.equals("edit_both")) {
-                            selectedEditMode = 2;
-                            return true;
-                        }
-                        if (id.equals("redraw_box")) {
-                            // Recreate polygon from current dot/vector
-                            if (phase >= 2) createPolygon();
-                            return true;
-                        }
-                        if (id.equals("track_btn")) {
-                            // Same as redraw_box - regenerate polygon from vector
-                            if (phase >= 2) createPolygon();
-                            return true;
-                        }
-                        if (id.startsWith("basis_")) {
-                            int idx = Integer.parseInt(id.substring(6));
-                            // Basis selection handled here (only one can be selected)
-                            return true;
-                        }
-                        if (id.equals("preset_threat")) {
-                            // Preset threat area button action
-                            return true;
-                        }
+                        if (id.equals("warned_area")) { warnedAreaVisible = !warnedAreaVisible; return true; }
+                        if (id.equals("reset")) { resetState(); return true; }
+                        if (id.equals("track_single")) { selectedTrackType = 0; return true; }
+                        if (id.equals("track_line")) { selectedTrackType = 1; return true; }
+                        if (id.equals("edit_box")) { selectedEditMode = 0; return true; }
+                        if (id.equals("edit_track")) { selectedEditMode = 1; return true; }
+                        if (id.equals("edit_both")) { selectedEditMode = 2; return true; }
+                        if (id.equals("redraw_box")) { if (phase >= 2) createPolygon(); return true; }
+                        if (id.equals("track_btn")) { if (phase >= 2) createPolygon(); return true; }
+                        if (id.startsWith("basis_")) { return true; }
+                        if (id.equals("preset_threat")) { return true; }
                     }
                 }
-
-                return true;  // Panel consumed the click
+                return true;
             }
-            // If click is outside panel but panel is open, DON'T consume it - let map panning work
         }
 
         // Dot drag - WORLD COORDINATES
-        // Scale hit radius based on zoom so it's consistently clickable
-        double hitRadius = 15 / radarZoom;  // Larger radius that scales with zoom
+        double hitRadius = 15 / radarZoom;
         if (Math.abs(worldX-activeDotX())<=hitRadius && Math.abs(worldY-activeDotY())<=hitRadius) {
             draggingDotIdx=0; return true;
         }
@@ -941,15 +878,36 @@ public class WarnGen {
         return false;
     }
 
+    public boolean mouseDraggedPanel(double screenX, double screenY, int sw, int sh) {
+        if (resizingPanel) {
+            double panelLX = toPanelLX(screenX);
+            double panelLY = toPanelLY(screenY);
+
+            // Apply limits so the panel doesn't invert or become completely unusable
+            if (resizeMode == 1 || resizeMode == 3) {
+                panelW = (int) Math.max(300, panelLX);
+            }
+            if (resizeMode == 2 || resizeMode == 3) {
+                panelH = (int) Math.max(400, panelLY);
+            }
+            return true;
+        }
+
+        if (draggingPanel) {
+            panelX=(int)(screenX-dragOffX); panelY=(int)(screenY-dragOffY);
+            panelX=Math.clamp(panelX,0,(int)(sw - panelW*PANEL_SCALE));
+            panelY=Math.clamp(panelY,0,(int)(sh - panelH*PANEL_SCALE));
+            return true;
+        }
+        return false;
+    }
+
     public boolean mouseDragged(Font font, double screenX, double screenY, int sw, int sh) {
-        // Convert screen → world
         double wx = screenToWorldX(screenX);
         double wy = screenToWorldY(screenY);
 
-        // Polygon vertex dragging
-        if (draggingVertex >= 0) {
-            polyXs[draggingVertex] = wx;
-            polyYs[draggingVertex] = wy;
+        // Let the panel dragging/resizing handle it first
+        if (mouseDraggedPanel(screenX, screenY, sw, sh)) {
             return true;
         }
 
@@ -991,16 +949,6 @@ public class WarnGen {
         return false;
     }
 
-    public boolean mouseDraggedPanel(double screenX, double screenY, int sw, int sh) {
-        if (draggingPanel) {
-            panelX=(int)(screenX-dragOffX); panelY=(int)(screenY-dragOffY);
-            panelX=Math.clamp(panelX,0,(int)(sw -PANEL_W*PANEL_SCALE));
-            panelY=Math.clamp(panelY,0,(int)(sh-PANEL_H*PANEL_SCALE));
-            return true;
-        }
-        return false;
-    }
-
     public void mouseReleased() {
         if (draggingDotIdx==0 && phase==0) {
             dotAX=freeDotX; dotAY=freeDotY; dotAFrame=currentFrame; phase=1;
@@ -1012,6 +960,7 @@ public class WarnGen {
             currentFrame = dotAFrame;
         }
         draggingPanel=false; draggingDotIdx=-1; draggingVertex=-1;
+        resizingPanel = false; // Reset resize status!
     }
 
     private void createPolygon() {
@@ -1106,7 +1055,7 @@ public class WarnGen {
         return toPanelLX(sx)>=lx&&toPanelLX(sx)<lx+lw&&toPanelLY(sy)>=ly&&toPanelLY(sy)<ly+lh;
     }
 
-    private void sep(GuiGraphics g,int ox,int cy){g.fill(ox+2,cy,ox+PANEL_W-2,cy+1,PANEL_SEP);}
+    private void sep(GuiGraphics g,int ox,int cy){g.fill(ox+2,cy,ox+panelW-2,cy+1,PANEL_SEP);}
     private void flatBtn(GuiGraphics g,Font font,int x,int y,int w,int h,String label){
         g.fill(x,y,x+w,y+h,PANEL_BG);
         g.fill(x,y,x+w,y+1,PANEL_BDR);g.fill(x,y,x+1,y+h,PANEL_BDR);
