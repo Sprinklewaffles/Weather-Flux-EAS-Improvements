@@ -117,7 +117,7 @@ public class CaveUI extends Screen {
         // Radar zoom handled inside renderer via world mapping
         radarRenderer.setZoom((float)mapZoom);
         radarRenderer.setPan(mapPanX, mapPanY);
-        radarRenderer.render(g, 0, 0, mapW, mapH, radarMode, radarWarnings);
+        radarRenderer.render(g, 0, mapY, mapW, mapH, radarMode, radarWarnings);
 
         // 1. Get the player's world position so WarnGen stays anchored to the radar
         double px = this.minecraft != null && this.minecraft.player != null ? this.minecraft.player.getX() : 0.0;

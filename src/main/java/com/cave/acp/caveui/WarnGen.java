@@ -54,11 +54,16 @@ public class WarnGen {
     private boolean severeHailObserved = false;
     private boolean severeWindObserved = false;
     private boolean additionalReports = false;
-    private int selectedLocations = -1;
+    private int selectedLocations = 1;
     private Set<Integer> selectedCTAs = new HashSet<>();
     private Set<Integer> selectedSpecialCTAs = new HashSet<>();
     private Set<Integer> selectedMiscCTAs = new HashSet<>();
     private boolean reportToLaw = false;
+    private int selectedBasis = 1;
+    private int selectedWind = 0;
+    private int selectedHail = 0;
+    private boolean hazardTornado = false;
+    private boolean hazardDamage = false;
 
     // Dot/polygon tracking - ALWAYS IN WORLD COORDINATES
     private int     phase      = 0;
@@ -81,6 +86,8 @@ public class WarnGen {
     private int     polyVertexCount = 0;
     private int     draggingVertex  = -1;
     private boolean warnedAreaVisible = true;
+
+    private double lineHalfWidth = POLY_HALF_W_START;
 
     private int tbBtnX, tbBtnY, tbBtnW, tbBtnH;
     private int btnFirstX, btnFirstY, btnFirstW, btnFirstH;
@@ -162,7 +169,9 @@ public class WarnGen {
         if (mx < 0 || mx >= panelW * PANEL_SCALE || my < 0 || my >= panelH * PANEL_SCALE) {
             return false;  // Mouse not over panel, don't consume scroll
         }
-        scrollOffset += (int)(scrollY * 15);
+
+        scrollOffset -= (int)(scrollY * 15);
+
         scrollOffset = Math.max(0, Math.min(scrollOffset, maxScroll));
         return true;
     }
@@ -189,7 +198,6 @@ public class WarnGen {
     }
 
     private void renderDot(GuiGraphics g, Font font) {
-        // World coords → screen coords (applies pan/zoom)
         double worldX = activeDotX();
         double worldY = activeDotY();
         double sx = worldToScreenX(worldX);
@@ -202,17 +210,27 @@ public class WarnGen {
         g.fill(ix-r, iy-r, ix-r+1, iy-r+1, 0); g.fill(ix+r-1, iy-r, ix+r, iy-r+1, 0);
         g.fill(ix-r, iy+r-1, ix-r+1, iy+r, 0); g.fill(ix+r-1, iy+r-1, ix+r, iy+r, 0);
 
-        if (open) {
+        // Remove the ring if in "Box" edit mode (0)
+        if (open && selectedEditMode != 0) {
             int rr = 7;
             g.fill(ix-rr, iy-rr, ix+rr, iy-rr+1, WHITE); g.fill(ix-rr, iy+rr-1, ix+rr, iy+rr, WHITE);
             g.fill(ix-rr, iy-rr, ix-rr+1, iy+rr, WHITE); g.fill(ix+rr-1, iy-rr, ix+rr, iy+rr, WHITE);
         }
 
-        if (phase < 2) {
+        if (phase < 3) {
             String lbl = phase == 0 ? "Drag me to storm" :
-                    (currentFrame == dotAFrame ? "Drag me to storm again on another frame" : "Drag me to storm again");
+                    (phase == 3 ? "Drag me to the width of the storm" :
+                     (currentFrame == dotAFrame ? "Drag me to storm again on another frame" : "Drag me to storm again"));
             g.drawString(font, lbl, ix + 10, iy - fh(font)/2, WHITE, false);
         }
+    }
+
+    private void drawVertexTriangle(GuiGraphics g, int cx, int cy) {
+        // Shrink triangles to size 2 if in "Track" mode (1), otherwise 5
+        int s = (selectedEditMode == 1) ? 2 : 5;
+        drawLine(g, cx-s, cy+s, cx+s, cy+s, WHITE);
+        drawLine(g, cx+s, cy+s, cx,   cy-s, WHITE);
+        drawLine(g, cx,   cy-s, cx-s, cy+s, WHITE);
     }
 
     private void renderVector(GuiGraphics g) {
@@ -303,13 +321,6 @@ public class WarnGen {
         return inside;
     }
 
-    private void drawVertexTriangle(GuiGraphics g, int cx, int cy) {
-        int s = 5;
-        drawLine(g, cx-s, cy+s, cx+s, cy+s, WHITE);
-        drawLine(g, cx+s, cy+s, cx,   cy-s, WHITE);
-        drawLine(g, cx,   cy-s, cx-s, cy+s, WHITE);
-    }
-
     public int renderToolbarButton(GuiGraphics g, Font font, int x, int y, int height,
                                    double mouseX, double mouseY, float toolbarScale) {
         int w = font.width("WarnGen") + 8, h = height - 4, by = y + 2;
@@ -360,13 +371,9 @@ public class WarnGen {
         int cy = (int)(contentTop / PANEL_SCALE) + 4;
 
         // Top sections (in order per Image 1)
-        cy = renderResetTrackingSection(g, font, ox, cy, panelW);
-        cy = renderTrackTypeSection(g, font, ox, cy, panelW);
-        cy = renderEditModeSection(g, font, ox, cy, panelW);
-        cy = renderInstructionsSection(g, font, ox, cy, panelW);
-        cy = renderRedrawBoxSection(g, font, ox, cy, panelW);
-        cy = renderWarnedAreaSection(g, font, ox, cy, panelW);
-        cy = renderPresetThreatSection(g, font, ox, cy, panelW);
+        cy = renderTopToolsSection(g, font, ox, cy, panelW);
+        cy = renderInstructionsSection(g, font, ox, cy, panelW); // Keep your existing instructions method!
+        cy = renderRedrawSection(g, font, ox, cy, panelW);
 
         // Product type
         cy = renderProductTypeSection(g, font, ox, cy, panelW);
@@ -374,21 +381,8 @@ public class WarnGen {
         // Time range
         cy = renderTimeRangeSection(g, font, ox, cy, panelW);
 
-        // Basis for warning
-        cy = renderBasisForWarningSection(g, font, ox, cy, panelW);
-
-        // Content sections based on product type
-        if (selectedProduct == 1) {
-            cy = renderThreatSection(g, font, ox, cy, panelW);
-            cy = renderSelectBelowSection(g, font, ox, cy, panelW);
-            cy = renderLocationsSection(g, font, ox, cy, panelW);
-            cy = renderCTASection(g, font, ox, cy, panelW);
-        } else {
-            cy = renderThreatSection(g, font, ox, cy, panelW);
-            cy = renderSelectBelowSection(g, font, ox, cy, panelW);
-            cy = renderLocationsSection(g, font, ox, cy, panelW);
-            cy = renderCTASection(g, font, ox, cy, panelW);
-        }
+        // Unified dynamic options section
+        cy = drawRightOptions(g, font, ox, cy, panelW);
 
         maxScroll = Math.max(0, cy - contentBottom);
 
@@ -397,9 +391,21 @@ public class WarnGen {
 
         // Scrollbar
         if (maxScroll > 0) {
-            int scrollBarH = Math.max(10, (int)((float)contentH / (cy - contentTop) * contentH));
-            int scrollBarY = contentTop + (int)((float)scrollOffset / maxScroll * (contentH - scrollBarH));
-            g.fill(ox+panelW-8, scrollBarY, ox+panelW-2, scrollBarY+scrollBarH, 0xFF888888);
+            // 1. Define the track boundaries in local coordinates so it stays out of the header
+            int trackTop = oy + TITLE_H;
+            int trackBottom = oy + panelH - 20; // 20px padding so it doesn't hit the bottom buttons
+            int trackHeight = trackBottom - trackTop;
+
+            // 2. Calculate the height of the grey thumb
+            int totalContentHeight = cy - trackTop;
+            int scrollBarH = Math.max(10, (int)(((float)trackHeight / totalContentHeight) * trackHeight));
+
+            // 3. Map the scroll offset to the track position
+            float scrollPercentage = (float)scrollOffset / maxScroll;
+            int scrollBarY = trackTop + (int)(scrollPercentage * (trackHeight - scrollBarH));
+
+            // 4. Draw it!
+            g.fill(ox + panelW - 8, scrollBarY, ox + panelW - 2, scrollBarY + scrollBarH, 0xFF888888);
         }
 
         // Bottom buttons (not scrolled)
@@ -410,46 +416,9 @@ public class WarnGen {
         g.pose().popPose();
     }
 
-    private int renderResetTrackingSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
-        int cx = ox + CONTENT_X;
-        if (flatBtnClick(g, font, cx, cy, 60, 12, "Reset")) {
-            resetState();
-        }
-        cy += 14;
-        sep(g, ox, cy);
-        cy += 4;
-        return cy;
-    }
-
     private boolean flatBtnClick(GuiGraphics g, Font font, int x, int y, int w, int h, String label) {
         flatBtn(g, font, x, y, w, h, label);
         return false;  // Click handling happens in mouseClicked
-    }
-
-    private int renderTrackTypeSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
-        int cx = ox + CONTENT_X;
-        g.drawString(font, "Track type", cx, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 2;
-        drawRadio(g, font, cx + 4, cy + 4, selectedTrackType == 0, "Single Storm", "track_single");
-        cy += fh(font) + 1;
-        drawRadio(g, font, cx + 4, cy + 4, selectedTrackType == 1, "Line of Storms", "track_line");
-        cy += fh(font) + 3;
-        sep(g, ox, cy);
-        cy += 4;
-        return cy;
-    }
-
-    private int renderEditModeSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
-        int cx = ox + CONTENT_X;
-        g.drawString(font, "Edit", cx, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 1;
-        drawRadio(g, font, cx + 4, cy + 4, selectedEditMode == 0, "Box", "edit_box");
-        cy += fh(font) + 1;
-        drawRadio(g, font, cx + 4, cy + 4, selectedEditMode == 1, "Track", "edit_track");
-        cy += fh(font) + 1;
-        drawRadio(g, font, cx + 4, cy + 4, selectedEditMode == 2, "Box and Track", "edit_both");
-        cy += fh(font) + 3;
-        return cy;
     }
 
     private int renderInstructionsSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
@@ -463,19 +432,6 @@ public class WarnGen {
         return cy;
     }
 
-    private int renderRedrawBoxSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
-        int cx = ox + CONTENT_X;
-        flatBtn(g, font, cx, cy, 80, 12, "Redraw Box", "redraw_box");
-        cy += 14;
-        g.drawString(font, "On Screen From:", cx, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 1;
-        flatBtn(g, font, cx, cy, 100, 12, "Track", "track_btn");
-        cy += 14;
-        sep(g, ox, cy);
-        cy += 4;
-        return cy;
-    }
-
     private void flatBtn(GuiGraphics g, Font font, int x, int y, int w, int h, String label, String id) {
         g.fill(x,y,x+w,y+h,PANEL_BG);
         g.fill(x,y,x+w,y+1,PANEL_BDR);g.fill(x,y,x+1,y+h,PANEL_BDR);
@@ -484,24 +440,60 @@ public class WarnGen {
         checkboxPositions.put(id, new int[]{x, y, w, h});
     }
 
-    private int renderWarnedAreaSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
+    private int renderTopToolsSection(GuiGraphics g, Font font, int ox, int cy, int panelW) {
         int cx = ox + CONTENT_X;
-        g.drawString(font, "Redraw Box on Screen from:", cx, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 2;
-        drawCheckbox(g, font, cx + 4, cy, warnedAreaVisible, "Warned/Hatched Area", "warned_area");
-        cy += fh(font) + 3;
-        sep(g, ox, cy);
-        cy += 4;
-        return cy;
-    }
 
-    private int renderPresetThreatSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
-        int cx = ox + CONTENT_X;
-        g.drawString(font, "Preset Threat Area", cx, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 3;
+        // Define our three columns for the top row
+        int col1 = cx;
+        int col2 = cx + 100;
+        int col3 = cx + 220;
+
+        // Draw Headers
+        g.drawString(font, "Reset Tracking", col1, cy, TEXT_NORMAL, false);
+        g.drawString(font, "Track type", col2, cy, TEXT_NORMAL, false);
+        g.drawString(font, "Edit", col3, cy, TEXT_NORMAL, false);
+
+        int rowY = cy + fh(font) + 4;
+
+        // The Reset button goes here
+        flatBtn(g, font, col1, rowY, 60, 14, "Reset", "reset_tracking");
+
+        // Column 2: Track Type Checkboxes
+        drawCheckbox(g, font, col2, rowY, selectedTrackType == 0, "Single Storm", "track_0");
+        drawCheckbox(g, font, col2, rowY + 14, selectedTrackType == 1, "Line of Storms", "track_1");
+
+        // Column 3: Edit Mode Checkboxes
+        drawCheckbox(g, font, col3, rowY, selectedEditMode == 0, "Box", "edit_0");
+        drawCheckbox(g, font, col3, rowY + 14, selectedEditMode == 1, "Track", "edit_1");
+        drawCheckbox(g, font, col3, rowY + 28, selectedEditMode == 2, "Box and Track", "edit_2");
+
+        // Push Y coordinate down past the tallest column (Edit column is 3 items tall)
+        cy = rowY + 42 + 8;
         sep(g, ox, cy);
-        cy += 4;
-        return cy;
+        return cy + 4;
+    }
+    private int renderRedrawSection(GuiGraphics g, Font font, int ox, int cy, int panelW) {
+        int cx = ox + CONTENT_X;
+
+        // Header and right-aligned checkbox
+        g.drawString(font, "Redraw Box on Screen from:", cx, cy, TEXT_NORMAL, false);
+        drawCheckbox(g, font, ox + panelW - 140, cy, warnedAreaVisible, "Warned Area Visible", "warned_visible");
+
+        cy += fh(font) + 6;
+
+        // Calculate button widths dynamically based on text
+        int b1w = font.width("Track") + 12;
+        int b2w = font.width("Warned/Hatched Area") + 12;
+        int b3w = font.width("Preset Threat Area") + 12;
+
+        // Draw the 3 buttons horizontally using the updated code with IDs
+        flatBtn(g, font, cx, cy, b1w, 14, "Track", "redraw_track");
+        flatBtn(g, font, cx + b1w + 4, cy, b2w, 14, "Warned/Hatched Area", "redraw_hatched");
+        flatBtnDisabled(g, font, cx + b1w + b2w + 8, cy, b3w, 14, "Preset Threat Area");
+
+        cy += 18 + 4;
+        sep(g, ox, cy);
+        return cy + 4;
     }
 
     private int renderTimeRangeSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
@@ -538,44 +530,14 @@ public class WarnGen {
         return cy;
     }
 
-    private int renderBasisForWarningSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
-        int cx = ox + CONTENT_X;
-        g.drawString(font, "BASIS FOR WARNING (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
-        cy += fh(font) + 2;
-
-        String[] basisOptions = {
-                "Doppler radar indicated",
-                "Trained spotters reported",
-                "Law Enforcement Reported",
-                "Emergency Management Reported",
-                "Broadcast Media Reported",
-                "Public reported"
-        };
-
-        for (int i = 0; i < basisOptions.length; i++) {
-            boolean selected = (i == 0);  // First one selected by default
-            int bgColor = selected ? 0xFF3B78D4 : PANEL_BG;
-            int textColor = selected ? WHITE : TEXT_NORMAL;
-
-            g.fill(cx, cy, cx + pw - CONTENT_X - 10, cy + fh(font) + 2, bgColor);
-            g.drawString(font, basisOptions[i], cx + 4, cy, textColor, false);
-            checkboxPositions.put("basis_" + i, new int[]{(int)cx, (int)cy, (int)(pw - CONTENT_X - 10), fh(font) + 2});
-            cy += fh(font) + 2;
-        }
-
-        cy += 2;
-        sep(g, ox, cy);
-        cy += 4;
-        return cy;
-    }
-
     private int renderProductTypeSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
         int cx = ox + CONTENT_X;
         g.drawString(font, "Product type", cx, cy, TEXT_NORMAL, false);
         cy += fh(font) + 2;
         String[] products = { "Tornado", "Severe Thunderstorm", "Special Weather Statement", "Flash Flood Warning", "Other:" };
         for (int i = 0; i < products.length; i++) {
-            drawRadio(g, font, cx + 4, cy + 4, selectedProduct == i, products[i]);
+            // Pass an ID here so it registers into checkboxPositions
+            drawRadio(g, font, cx + 4, cy + 4, selectedProduct == i, products[i], "product_" + i);
             cy += fh(font) + 1;
         }
         cy += 3;
@@ -584,136 +546,104 @@ public class WarnGen {
         return cy;
     }
 
-    private int renderThreatSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
-        int cx = ox + CONTENT_X;
-        g.drawString(font, "THREAT (CHOOSE UP TO 1 EACH WIND/HAIL)", cx, cy, PANEL_TITLE, false);
-        cy += fh(font) + 3;
+    private void drawListOption(GuiGraphics g, Font font, int x, int y, int width, boolean selected, String text, String id) {
+        int bgColor = selected ? LIST_SEL : PANEL_BG;
+        int textColor = selected ? WHITE : TEXT_NORMAL;
 
-        String[] winds = { "60 mph", "70 mph", "80 mph", "90 mph", "100 mph" };
-        g.drawString(font, "Wind:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 1;
-        for (int i = 0; i < winds.length; i++) {
-            drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, selectedThreats.contains(i), winds[i], "wind_" + i);
-            cy += fh(font) + 1;
+        g.fill(x, y, x + width, y + fh(font) + 2, bgColor);
+        g.drawString(font, text, x + 4, y, textColor, false);
+        checkboxPositions.put(id, new int[]{x, y, width, fh(font) + 2});
+    }
+
+    private int drawRightOptions(GuiGraphics g, Font font, int ox, int cy, int pw) {
+        int cx = ox + CONTENT_X;
+        int listWidth = pw - CONTENT_X - 10;
+        int indentWidth = listWidth - SECTION_INDENT;
+
+        if (selectedProduct == 0) {
+            // ==========================================
+            // TORNADO WARNING OPTIONS
+            // ==========================================
+            g.drawString(font, "BASIS FOR WARNING (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 0, "Radar indicated rotation", "basis_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 1, "Observed tornado", "basis_1"); cy += fh(font) + 2;
+
+            cy += 4;
+            g.drawString(font, "TORNADO DAMAGE THREAT (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWind == 0, "Considerable", "wind_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWind == 1, "Catastrophic (Tornado Emergency)", "wind_1"); cy += fh(font) + 2;
+
+            cy += 4;
+            g.drawString(font, "MAX HAIL SIZE (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 0, "Quarter (1\")", "hail_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 1, "Golf Ball (1 3/4\")", "hail_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 2, "Baseball (2 3/4\")", "hail_2"); cy += fh(font) + 2;
+
+        } else if (selectedProduct == 1) {
+            // ==========================================
+            // SEVERE THUNDERSTORM WARNING OPTIONS
+            // ==========================================
+            g.drawString(font, "BASIS FOR WARNING (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            String[] basisOptions = { "Doppler radar indicated", "Trained spotters reported", "Law Enforcement Reported", "Emergency Management Reported", "Broadcast Media Reported", "Public reported" };
+            for (int i = 0; i < basisOptions.length; i++) {
+                drawListOption(g, font, cx, cy, listWidth, selectedBasis == i, basisOptions[i], "basis_" + i); cy += fh(font) + 2;
+            }
+
+            cy += 4;
+            g.drawString(font, "THREAT (CHOOSE UP TO 1 EACH WIND/HAIL)", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+
+            String[] winds = { "60 mph", "70 mph", "80 mph", "90 mph", "100 mph" };
+            g.drawString(font, "Wind:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false); cy += fh(font) + 1;
+            for (int i = 0; i < winds.length; i++) {
+                drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, selectedWind == i, winds[i], "wind_" + i); cy += fh(font) + 2;
+            }
+
+            cy += 2;
+            String[] hail = { "Penny (1/2\")", "Nickel (7/8\")", "Quarter (1\")", "Half Dollar (1 1/4\")", "Ping Pong (1 1/2\")", "Golf Ball (1 3/4\")", "Two Inch", "Tennis Ball (2 1/2\")", "Baseball (2 3/4\")", "Three Inch", "Softball (3 3/4\")", "Grapefruit (4 1/2\")", "DVD Size (5\")" };
+            g.drawString(font, "Hail:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false); cy += fh(font) + 1;
+            for (int i = 0; i < hail.length; i++) {
+                drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, selectedHail == i, hail[i], "hail_" + i); cy += fh(font) + 2;
+            }
         }
 
-        cy += 2;
-        String[] hail = { "Penny (1/2\")", "Nickel (7/8\")", "Quarter (1\")", "Half Dollar (1 1/4\")",
-                "Ping Pong (1 1/2\")", "Golf Ball (1 3/4\")", "Two Inch", "Tennis Ball (2 1/2\")",
-                "Baseball (2 3/4\")", "Three Inch", "Softball (3 3/4\")", "Grapefruit (4 1/2\")", "DVD Size (5\")" };
-        g.drawString(font, "Hail:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 1;
-        for (int i = 0; i < hail.length; i++) {
-            drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, selectedThreats.contains(1000 + i), hail[i], "hail_" + i);
-            cy += fh(font) + 1;
-        }
+        // ==========================================
+        // SHARED SECTIONS (Shown for both)
+        // ==========================================
+        cy += 4; sep(g, ox, cy); cy += 4;
 
-        cy += 3;
-        sep(g, ox, cy);
-        cy += 4;
-        return cy;
-    }
+        g.drawString(font, "SELECT FROM BELOW IF EITHER", cx, cy, PANEL_TITLE, false); cy += fh(font) + 3;
+        g.drawString(font, "SEVERE HAIL OR WIND OBSERVED:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false); cy += fh(font) + 1;
+        drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, severeHailObserved, "Select for observed hail", "hail_observed"); cy += fh(font) + 2;
+        drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, severeWindObserved, "Select for observed wind", "wind_observed"); cy += fh(font) + 3;
 
-    private int renderSelectBelowSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
-        int cx = ox + CONTENT_X;
-        g.drawString(font, "SELECT FROM BELOW IF EITHER", cx, cy, PANEL_TITLE, false);
-        cy += fh(font) + 3;
+        g.drawString(font, "TORNADO TAG:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false); cy += fh(font) + 1;
+        drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, tornadoTag, "SELECT FOR TORNADO...POSSIBLE TAG", "tornado_tag"); cy += fh(font) + 3;
 
-        g.drawString(font, "SEVERE HAIL OR WIND OBSERVED:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 1;
-        drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, severeHailObserved, "Select for observed hail", "hail_observed");
-        cy += fh(font) + 1;
-        drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, severeWindObserved, "Select for observed wind", "wind_observed");
-        cy += fh(font) + 3;
+        g.drawString(font, "ADDITIONAL REPORTS:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false); cy += fh(font) + 1;
+        drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, additionalReports, "Select to include additional hail and/or wind reports", "additional_reports"); cy += fh(font) + 3;
 
-        g.drawString(font, "TORNADO TAG:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 1;
-        drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, tornadoTag, "SELECT FOR TORNADO...POSSIBLE TAG", "tornado_tag");
-        cy += fh(font) + 3;
+        sep(g, ox, cy); cy += 4;
 
-        g.drawString(font, "ADDITIONAL REPORTS:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 1;
-        drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, additionalReports, "Select to include additional hail and/or wind reports", "additional_reports");
-        cy += fh(font) + 3;
-        sep(g, ox, cy);
-        cy += 4;
-        return cy;
-    }
+        g.drawString(font, "LOCATIONS IMPACTED:", cx, cy, PANEL_TITLE, false); cy += fh(font) + 2;
+        drawListOption(g, font, cx + SECTION_INDENT, cy, indentWidth, selectedLocations == 0, "Select for pathcast", "loc_0"); cy += fh(font) + 2;
+        drawListOption(g, font, cx + SECTION_INDENT, cy, indentWidth, selectedLocations == 1, "Select for a list of cities", "loc_1"); cy += fh(font) + 2;
+        drawListOption(g, font, cx + SECTION_INDENT, cy, indentWidth, selectedLocations == 2, "Special heads-up for large event/venue", "loc_2"); cy += fh(font) + 2;
 
-    private int renderLocationsSection(GuiGraphics g, Font font, int ox, int cy, int pw) {
-        int cx = ox + CONTENT_X;
-        g.drawString(font, "LOCATIONS IMPACTED (required to select one):", cx, cy, PANEL_TITLE, false);
-        cy += fh(font) + 2;
-        drawRadio(g, font, cx + SECTION_INDENT + 4, cy + 4, selectedLocations == 0, "Select for pathcast");
-        cy += fh(font) + 1;
-        drawRadio(g, font, cx + SECTION_INDENT + 4, cy + 4, selectedLocations == 1, "Select for a list of cities (selected by default)");
-        cy += fh(font) + 1;
-        drawRadio(g, font, cx + SECTION_INDENT + 4, cy + 4, selectedLocations == 2, "Special heads-up for large event/venue");
-        cy += fh(font) + 3;
-        sep(g, ox, cy);
-        cy += 4;
-        return cy;
-    }
+        sep(g, ox, cy); cy += 4;
 
-    private int renderCTASection(GuiGraphics g, Font font, int ox, int cy, int pw) {
-        int cx = ox + CONTENT_X;
-        g.drawString(font, "CALLS TO ACTION (CHOOSE 1 OR MORE)", cx, cy, PANEL_TITLE, false);
-        cy += fh(font) + 2;
-
-        g.drawString(font, "(B) = Base  (E) = Elevated CTA Statements", cx + SECTION_INDENT, cy, TEXT_GRAY, false);
-        cy += fh(font) + 2;
-
-        String[] ctas = {
-                "(B) Tor Watch In Effect or TOR ... POSSIBLE Tag",
-                "(B) Generic threat - standard CTA (default option)",
-                "(B) Large Hail and Deadly Lightning",
-                "(B) Large Hail and Damaging Wind",
-                "(B) This storm is producing large hail",
-                "(B) This storm is producing widespread wind damage",
-                "(E) This is a dangerous storm (Large DESTRUCTIVE Hail)",
-                "(E) Winds in excess of 80 mph (Tor-like wind speeds)",
-                "(E) This is a potentially deadly storm",
-                "(E) This storm is producing widespread wind damage",
-                "(E) This storm is producing destructive winds/large hail"
-        };
-
+        g.drawString(font, "CALLS TO ACTION (CHOOSE 1 OR MORE)", cx, cy, PANEL_TITLE, false); cy += fh(font) + 2;
+        String[] ctas = { "(B) Generic threat - standard CTA", "(B) Large Hail and Deadly Lightning", "(E) This is a dangerous storm (Large DESTRUCTIVE Hail)" }; // Keep your full list here
         for (int i = 0; i < ctas.length; i++) {
-            drawCheckbox(g, font, cx + SECTION_INDENT + 4, cy, selectedCTAs.contains(i), ctas[i], "cta_" + i);
-            cy += fh(font) + 1;
+            // Notice this uses selectedCTAs.contains(i) so you can still multi-select them!
+            drawListOption(g, font, cx + SECTION_INDENT, cy, indentWidth, selectedCTAs.contains(i), ctas[i], "cta_" + i); cy += fh(font) + 2;
         }
 
-        drawCheckbox(g, font, cx + SECTION_INDENT + 4, cy, reportToLaw, "Report Svr Wx to Law Enforcement Agency", "report_law");
-        cy += fh(font) + 3;
-
-        g.drawString(font, "SPECIAL CASE CALLS TO ACTION:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 1;
-
-        String[] specialCTAs = {
-                "(B) Preceding svr gust front/outflow ... no rain/thunder expected",
-                "(E) Thunderstorm lines can produce tornadoes (can use w/TOR ... POSSIBLE tag)",
-                "(E) Supercells can produce all types of svr ... includes tornado",
-                "(E) Wind driven hail indicated",
-                "(E) Wind driven hail observed"
-        };
-
-        for (int i = 0; i < specialCTAs.length; i++) {
-            drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, selectedSpecialCTAs.contains(i), specialCTAs[i], "special_cta_" + i);
-            cy += fh(font) + 1;
-        }
-
-        cy += 2;
-        g.drawString(font, "MISCELLANEOUS CALLS TO ACTION:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false);
-        cy += fh(font) + 1;
-
-        String[] miscCTAs = { "Lightning in addition to hail/winds", "Over Lake - Boaters seek shelter", "Torrential rainfall" };
-        for (int i = 0; i < miscCTAs.length; i++) {
-            drawCheckbox(g, font, cx + SECTION_INDENT + 12, cy, selectedMiscCTAs.contains(i), miscCTAs[i], "misc_cta_" + i);
-            cy += fh(font) + 1;
-        }
-
-        cy += 3;
-        sep(g, ox, cy);
-        cy += 4;
+        cy += 4; sep(g, ox, cy); cy += 4;
         return cy;
     }
 
@@ -737,7 +667,7 @@ public class WarnGen {
         if (inRect(screenX,screenY,btnLastX, btnLastY, btnLastW, btnLastH))  { lastFrame();  return true; }
 
         // Vertex add/delete
-        if (button == 2 && polyCreated) {
+        if (button == 2 && polyCreated && selectedEditMode != 1) {
             for (int i=0; i<polyVertexCount; i++) {
                 if (Math.abs(worldX-polyXs[i])<=VERTEX_HIT_RADIUS && Math.abs(worldY-polyYs[i])<=VERTEX_HIT_RADIUS) {
                     if (polyVertexCount > 3) removeVertex(i);
@@ -755,7 +685,7 @@ public class WarnGen {
         }
 
         // Vertex dragging detection
-        if (button == 0 && polyCreated) {
+        if (button == 0 && polyCreated && selectedEditMode != 1) {
             double hitRadius = VERTEX_HIT_RADIUS / radarZoom;
             for (int i = 0; i < polyVertexCount; i++) {
                 if (Math.abs(worldX - polyXs[i]) <= hitRadius && Math.abs(worldY - polyYs[i]) <= hitRadius) {
@@ -791,24 +721,33 @@ public class WarnGen {
                 double absScrolledLX = screenX / PANEL_SCALE;
                 double absScrolledLY = (screenY / PANEL_SCALE) + scrollOffset;
 
-                if (panelLX >= CONTENT_X && panelLX < CONTENT_X + 300 && panelLY >= 25 && panelLY < 75) {
-                    int idx = (int)((panelLY - 25) / 11);
-                    if (idx >= 0 && idx < 5) {
-                        selectedProduct = idx;
-                        return true;
-                    }
-                }
-
                 for (java.util.Map.Entry<String, int[]> entry : checkboxPositions.entrySet()) {
                     String id = entry.getKey();
                     int[] pos = entry.getValue();
                     int cbX = pos[0], cbY = pos[1], cbW = pos[2], cbH = pos[3];
 
                     if (absScrolledLX >= cbX && absScrolledLX < cbX + cbW + 200 && absScrolledLY >= cbY && absScrolledLY < cbY + cbH + 5) {
+                        if (id.startsWith("product_")) {
+                            selectedProduct = Integer.parseInt(id.substring(8));
+                            return true;
+                        }
+
+                        if (id.startsWith("basis_")) {
+                            selectedBasis = Integer.parseInt(id.substring(6));
+                            return true;
+                        }
                         if (id.startsWith("wind_")) {
                             int idx = Integer.parseInt(id.substring(5));
-                            if (selectedThreats.contains(idx)) selectedThreats.remove(idx);
-                            else selectedThreats.add(idx);
+                            selectedWind = (selectedWind == idx) ? -1 : idx; // Click again to unselect
+                            return true;
+                        }
+                        if (id.startsWith("hail_")) {
+                            int idx = Integer.parseInt(id.substring(5));
+                            selectedHail = (selectedHail == idx) ? -1 : idx;
+                            return true;
+                        }
+                        if (id.startsWith("loc_")) {
+                            selectedLocations = Integer.parseInt(id.substring(4));
                             return true;
                         }
                         if (id.equals("duration_dropdown_toggle")) {
@@ -820,12 +759,7 @@ public class WarnGen {
                             if (phase >= 2) createPolygon();
                             return true;
                         }
-                        if (id.startsWith("hail_")) {
-                            int idx = 1000 + Integer.parseInt(id.substring(5));
-                            if (selectedThreats.contains(idx)) selectedThreats.remove(idx);
-                            else selectedThreats.add(idx);
-                            return true;
-                        }
+
                         if (id.equals("tornado_tag")) { tornadoTag = !tornadoTag; return true; }
                         if (id.equals("hail_observed")) { severeHailObserved = !severeHailObserved; return true; }
                         if (id.equals("wind_observed")) { severeWindObserved = !severeWindObserved; return true; }
@@ -858,7 +792,6 @@ public class WarnGen {
                         if (id.equals("edit_both")) { selectedEditMode = 2; return true; }
                         if (id.equals("redraw_box")) { if (phase >= 2) createPolygon(); return true; }
                         if (id.equals("track_btn")) { if (phase >= 2) createPolygon(); return true; }
-                        if (id.startsWith("basis_")) { return true; }
                         if (id.equals("preset_threat")) { return true; }
                     }
                 }
@@ -868,8 +801,9 @@ public class WarnGen {
 
         // Dot drag - WORLD COORDINATES
         double hitRadius = 15 / radarZoom;
-        if (Math.abs(worldX-activeDotX())<=hitRadius && Math.abs(worldY-activeDotY())<=hitRadius) {
-            draggingDotIdx=0; return true;
+        if (selectedEditMode != 0 && Math.abs(worldX - activeDotX()) <= hitRadius && Math.abs(worldY - activeDotY()) <= hitRadius) {
+            draggingDotIdx = 0;
+            return true;
         }
 
         // WarnGen toolbar button
@@ -906,7 +840,37 @@ public class WarnGen {
         double wx = screenToWorldX(screenX);
         double wy = screenToWorldY(screenY);
 
-        // Let the panel dragging/resizing handle it first
+        // --- STEP 3: SCROLLBAR DRAGGING ---
+        // 1. Convert screen coordinates to the panel's scaled coordinate space
+        int lx = (int)(screenX / PANEL_SCALE);
+        int ly = (int)(screenY / PANEL_SCALE);
+        int ox = (int)(panelX / PANEL_SCALE);
+        int oy = (int)(panelY / PANEL_SCALE);
+
+        // 2. Define the scrollbar hitbox (made slightly wider than 6px so it's easier to grab)
+        // 2. Define the scrollbar hitbox
+        int scrollbarLeft = ox + panelW - 14;
+        int scrollbarRight = ox + panelW - 4;
+        int trackTop = oy + TITLE_H;
+        int trackBottom = oy + panelH - 20;
+
+        // 3. Check if we are interacting with the scrollbar
+        if (lx >= scrollbarLeft && lx <= scrollbarRight && ly >= trackTop && ly <= trackBottom) {
+            int trackHeight = trackBottom - trackTop;
+
+            // Calculate percentage based on mouse Y position
+            float dragPercentage = (float) (ly - trackTop) / trackHeight;
+
+            // Clamp it between 0.0 (top) and 1.0 (bottom)
+            dragPercentage = Math.max(0.0f, Math.min(1.0f, dragPercentage));
+
+            // Update the scroll offset
+            scrollOffset = (int) (dragPercentage * maxScroll);
+            return true; // Stop processing other drags
+        }
+        // -----------------------------------
+
+        // Let the panel dragging/resizing handle it first (if not grabbing scrollbar)
         if (mouseDraggedPanel(screenX, screenY, sw, sh)) {
             return true;
         }
@@ -963,19 +927,28 @@ public class WarnGen {
         } else if (draggingDotIdx==0 && phase==2) {
             dispVelX=velX; dispVelY=velY;
             dispDotAX=dotAX; dispDotAY=dotAY; dispDotAFrame=dotAFrame;
-            if (!polyCreated) createPolygon();
-            currentFrame = dotAFrame;
+
+            if (selectedTrackType == 1 && !polyCreated) {
+                phase = 3; // Line of storms width setting
+                freeDotX = dotAX + POLY_HALF_W_START;
+                freeDotY = dotAY;
+                currentFrame = dotAFrame;
+            } else {
+                if (!polyCreated) createPolygon();
+                currentFrame = dotAFrame;
+            }
+        } else if (draggingDotIdx==0 && phase==3) {
+            lineHalfWidth = Math.hypot(freeDotX - dotAX, freeDotY - dotAY);
+            createPolygon();
+            phase = 4; // Done
         }
         draggingPanel=false; draggingDotIdx=-1; draggingVertex=-1;
-        resizingPanel = false; // Reset resize status!
+        resizingPanel = false;
     }
 
     private void createPolygon() {
         if (velX == 0 && velY == 0) return;
-
-        // Each minute is 2 frames (since FRAME_INTERVAL_SECONDS is 30.0)
         int framesUntilExpiry = warningDurationMinutes * 2;
-
         double velDist = Math.sqrt(velX * velX + velY * velY);
         double polyLength = velDist * framesUntilExpiry;
         double dist = Math.sqrt(velX * velX + velY * velY);
@@ -986,18 +959,18 @@ public class WarnGen {
         double sx = dotAX, sy = dotAY;
         double ex = dotAX + nx * (polyLength + pixelAhead), ey = dotAY + ny * (polyLength + pixelAhead);
 
-        polyXs[0] = sx + perpX * POLY_HALF_W_START; polyYs[0] = sy + perpY * POLY_HALF_W_START;
+        // Apply custom width if Line of Storms, else default
+        double startWidth = (selectedTrackType == 1) ? lineHalfWidth : POLY_HALF_W_START;
+
+        polyXs[0] = sx + perpX * startWidth; polyYs[0] = sy + perpY * startWidth;
         polyXs[1] = ex + perpX * POLY_HALF_W_END;   polyYs[1] = ey + perpY * POLY_HALF_W_END;
         polyXs[2] = ex - perpX * POLY_HALF_W_END;   polyYs[2] = ey - perpY * POLY_HALF_W_END;
-        polyXs[3] = sx - perpX * POLY_HALF_W_START; polyYs[3] = sy - perpY * POLY_HALF_W_START;
+        polyXs[3] = sx - perpX * startWidth; polyYs[3] = sy - perpY * startWidth;
 
         polyVertexCount = 4;
         polyCreated = true;
-        dispVelX = velX;
-        dispVelY = velY;
-        dispDotAX = dotAX;
-        dispDotAY = dotAY;
-        dispDotAFrame = dotAFrame;
+        dispVelX = velX; dispVelY = velY;
+        dispDotAX = dotAX; dispDotAY = dotAY; dispDotAFrame = dotAFrame;
     }
 
     private void insertVertex(int idx, double x, double y) {
@@ -1074,6 +1047,13 @@ public class WarnGen {
         if(sel)g.fill(cx-1,cy-1,cx+1,cy+1,TEXT_NORMAL);
         g.drawString(font,label,cx+5,cy-fh(font)/2,TEXT_NORMAL,false);
         checkboxPositions.put(id, new int[]{cx-3, cy-3, 6, 6});
+    }
+
+    private void flatBtnDisabled(GuiGraphics g, Font font, int x, int y, int w, int h, String label) {
+        g.fill(x,y,x+w,y+h,PANEL_BG);
+        g.fill(x,y,x+w,y+1,PANEL_BDR);g.fill(x,y,x+1,y+h,PANEL_BDR);
+        g.fill(x+w-1,y,x+w,y+h,PANEL_BDR);g.fill(x,y+h-1,x+w,y+h,PANEL_BDR);
+        g.drawString(font,label,x+3,y+(h-fh(font))/2,TEXT_GRAY,false);
     }
 
     private void drawRadio(GuiGraphics g, Font font, int cx, int cy, boolean sel, String label) {
