@@ -14,3 +14,11 @@
 /cave loadui
 /cave load
 /cave loadui
+/cave load
+/cave loadui
+/weatherflux tornado 400 320 3 true
+/cave loadui
+/weatherflux tornado 40 200 4 true
+/cave loadui
+/cave `
+/cave loadui
