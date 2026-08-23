@@ -19,8 +19,16 @@ public final class CaveRadarRenderer {
     private static final long FRAME_TICKS = 600L;
     private static final int STEP = 4;
 
-    private final int[][] frameCaches = new int[TOTAL_FRAMES][];
+    private final int[][] framePixels = new int[TOTAL_FRAMES][];
     private final long[] frameTimes = new long[TOTAL_FRAMES];
+    private final int[] frameWidths = new int[TOTAL_FRAMES];
+    private final int[] frameHeights = new int[TOTAL_FRAMES];
+
+    public CaveRadarRenderer() {
+        for (int i = 0; i < TOTAL_FRAMES; i++) {
+            frameTimes[i] = -1;
+        }
+    }
 
     private float zoom = 1.0f;
     private double panX = 0.0;
@@ -76,66 +84,68 @@ public final class CaveRadarRenderer {
         for (int i = 0; i < TOTAL_FRAMES; i++) {
             long slotTime = latestBucketTime - ((TOTAL_FRAMES - 1 - i) * FRAME_TICKS);
 
-            if (viewChanged || frameTimes[i] != slotTime || frameCaches[i] == null) {
+            if (viewChanged || frameTimes[i] != slotTime || framePixels[i] == null) {
                 frameTimes[i] = slotTime;
-                frameCaches[i] = scanSlot(radX, radY, scale, centerX, centerZ, slotTime, mode);
+                frameWidths[i] = radX * 2;
+                frameHeights[i] = radY * 2;
+                framePixels[i] = scanSlot(radX, radY, scale, centerX, centerZ, mode);
             }
         }
 
         int selectedIndex = Math.clamp(currentFrame - 1, 0, TOTAL_FRAMES - 1);
-        int[] activeCache = frameCaches[selectedIndex];
-        long activeFrameTime = frameTimes[selectedIndex];
+        int[] pixels = framePixels[selectedIndex];
+        int w = frameWidths[selectedIndex];
+        int h = frameHeights[selectedIndex];
 
-        System.out.println("[DEBUG] Frame: " + currentFrame + " | Index: " + selectedIndex + " | Time: " + activeFrameTime + " | Cache: " + (activeCache != null ? "loaded" : "null"));
-
-        int rows = 2 * radY / STEP + 2;
-
-        for (int sx = -radX; sx < radX; sx += STEP) {
-            for (int sy = -radY; sy < radY; sy += STEP) {
-                int i_idx = (sx + radX) / STEP;
-                int j_idx = (sy + radY) / STEP;
-                int color = activeCache[i_idx * rows + j_idx];
-
-                if ((color >>> 24) >= 8) {
-                    double screenX = cx + sx;
-                    double screenY = cy + sy;
-                    g.fill((int) screenX, (int) screenY, (int) screenX + STEP, (int) screenY + STEP, color);
-                }
-            }
+        if (pixels != null) {
+            renderPixels(g, pixels, cx, cy, w, h);
         }
 
         if (showWarnings) {
-            drawWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ, activeFrameTime);
+            drawWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ);
         }
     }
 
-    private int[] scanSlot(int radX, int radY, float scale,
-                           double px, double pz, long targetTime, RadarMode mode) {
-
-        int cols = 2 * radX / STEP + 2;
-        int rows = 2 * radY / STEP + 2;
-        int[] buffer = new int[cols * rows];
+    private int[] scanSlot(int radX, int radY, float scale, double px, double pz, RadarMode mode) {
+        int w = radX * 2;
+        int h = radY * 2;
+        int[] buffer = new int[w * h];
         float invScale = 1.0f / scale;
 
-        for (int sx = -radX; sx < radX; sx += STEP) {
-            for (int sy = -radY; sy < radY; sy += STEP) {
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; y++) {
+                int sx = x - radX;
+                int sy = y - radY;
                 double wx = px + sx * invScale;
                 double wz = pz + sy * invScale;
-                int i = (sx + radX) / STEP;
-                int j = (sy + radY) / STEP;
-                buffer[i * rows + j] = RadarField.sampleColor(mode, px, pz, wx, wz, targetTime);
+
+                buffer[y * w + x] = RadarField.sampleColor(mode, px, pz, wx, wz, System.currentTimeMillis());
             }
         }
         return buffer;
     }
 
-    private void drawWarnings(GuiGraphics g, int cx, int cy, int radX, int radY,
-                              float scale, double centerX, double centerZ, long now) {
+    private void renderPixels(GuiGraphics g, int[] pixels, int cx, int cy, int w, int h) {
+        int startX = cx - w/2;
+        int startY = cy - h/2;
 
-        drawCycloneWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ, now);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int color = pixels[y * w + x];
+                if ((color >>> 24) >= 8) {
+                    g.fill(startX + x, startY + y, startX + x + 1, startY + y + 1, color);
+                }
+            }
+        }
+    }
+
+    private void drawWarnings(GuiGraphics g, int cx, int cy, int radX, int radY,
+                              float scale, double centerX, double centerZ) {
+
+        drawCycloneWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ);
         int maxRad = Math.max(radX, radY);
 
-        for (RadarWarnings.WarnPoly wp : RadarWarnings.get(ClientWeatherState.cells(), ClientWeatherState.tornadoes, ClientWeatherState.windDir, now)) {
+        for (RadarWarnings.WarnPoly wp : RadarWarnings.get(ClientWeatherState.cells(), ClientWeatherState.tornadoes, ClientWeatherState.windDir, System.currentTimeMillis())) {
             float[] sx = new float[4];
             float[] sy = new float[4];
 
@@ -155,14 +165,14 @@ public final class CaveRadarRenderer {
     }
 
     private void drawCycloneWarnings(GuiGraphics g, int cx, int cy, int radX, int radY,
-                                     float scale, double px, double pz, long now) {
+                                     float scale, double px, double pz) {
 
         List<CycloneSnapshot> cyclones = ClientWeatherState.cyclones();
         if (cyclones.isEmpty()) return;
 
         int maxRad = Math.max(radX, radY);
 
-        for (CycloneWarnings.Cell cell : CycloneWarnings.cells(cyclones, now)) {
+        for (CycloneWarnings.Cell cell : CycloneWarnings.cells(cyclones, System.currentTimeMillis())) {
             float sx0 = (float) ((cell.x0() - px) * scale);
             float sz0 = (float) ((cell.z0() - pz) * scale);
             float sx1 = (float) ((cell.x1() - px) * scale);
