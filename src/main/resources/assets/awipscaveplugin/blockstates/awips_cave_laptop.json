@@ -1,0 +1,20 @@
+{
+	"variants": {
+		"facing=north": {
+			"model": "awipscaveplugin:block/awips_cave_laptop",
+			"y": 0
+		},
+		"facing=east": {
+			"model": "awipscaveplugin:block/awips_cave_laptop",
+			"y": 90
+		},
+		"facing=south": {
+			"model": "awipscaveplugin:block/awips_cave_laptop",
+			"y": 180
+		},
+		"facing=west": {
+			"model": "awipscaveplugin:block/awips_cave_laptop",
+			"y": 270
+		}
+	}
+}

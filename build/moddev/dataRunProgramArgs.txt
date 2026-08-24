@@ -7,7 +7,7 @@ forgedatadev
 --assetIndex
 17
 --assetsDir
-C:\\Users\\mgp\\.gradle\\caches\\neoformruntime\\assets
+C:\\Users\\Admin\\.gradle\\caches\\neoformruntime\\assets
 --gameDir
 .
 --fml.fmlVersion
@@ -24,6 +24,6 @@ C:\\Users\\mgp\\.gradle\\caches\\neoformruntime\\assets
 awipscaveplugin
 --all
 --output
-C:\\Users\\mgp\\IdeaProjects\\AWIPS-CAVE-Plugin\\src\\generated\\resources
+"C:\\Users\\Admin\\Documents\\minecraft modding\\AWIPS-CAVE-Plugin\\src\\generated\\resources"
 --existing
-C:\\Users\\mgp\\IdeaProjects\\AWIPS-CAVE-Plugin\\src\\main\\resources
+"C:\\Users\\Admin\\Documents\\minecraft modding\\AWIPS-CAVE-Plugin\\src\\main\\resources"

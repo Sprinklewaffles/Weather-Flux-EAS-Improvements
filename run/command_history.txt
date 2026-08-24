@@ -22,3 +22,5 @@
 /cave loadui
 /cave `
 /cave loadui
+/time set day
+/cave loadui
