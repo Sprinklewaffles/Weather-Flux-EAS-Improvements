@@ -1,13 +1,13 @@
-[23Aug2026 19:29:06.937] [main/INFO] [cpw.mods.modlauncher.Launcher/MODLAUNCHER]: ModLauncher running: args [--launchTarget, forgeclientdev, --version, 21.1.234, --assetIndex, 17, --assetsDir, C:\\Users\\Admin\\.gradle\\caches\\neoformruntime\\assets, --gameDir, ., --fml.fmlVersion, 4.0.42, --fml.mcVersion, 1.21.1, --fml.neoForgeVersion, 21.1.234, --fml.neoFormVersion, 20240808.144430]
-[23Aug2026 19:29:06.942] [main/INFO] [cpw.mods.modlauncher.Launcher/MODLAUNCHER]: JVM identified as Eclipse Adoptium OpenJDK 64-Bit Server VM 21.0.10+7-LTS
-[23Aug2026 19:29:06.944] [main/INFO] [cpw.mods.modlauncher.Launcher/MODLAUNCHER]: ModLauncher 11.0.5+main.901c6ea8 starting: java version 21.0.10 by Eclipse Adoptium; OS Windows 11 arch amd64 version 10.0
-[23Aug2026 19:29:07.106] [main/INFO] [net.neoforged.fml.loading.ImmediateWindowHandler/]: Loading ImmediateWindowProvider fmlearlywindow
-[23Aug2026 19:29:07.260] [main/INFO] [EARLYDISPLAY/]: Trying GL version 4.6
-[23Aug2026 19:29:07.535] [main/INFO] [EARLYDISPLAY/]: Requested GL version 4.6 got version 4.6
-[23Aug2026 19:29:07.669] [main/INFO] [mixin/]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=union:/C:/Users/Admin/.gradle/caches/modules-2/files-2.1/net.fabricmc/sponge-mixin/0.15.2+mixin.0.8.7/2af2f021d8e02a0220dc27a7a72b4666d66d44ca/sponge-mixin-0.15.2+mixin.0.8.7.jar%23138!/ Service=ModLauncher Env=CLIENT
-[23Aug2026 19:29:07.806] [pool-2-thread-1/INFO] [EARLYDISPLAY/]: GL info: NVIDIA GeForce RTX 3050/PCIe/SSE2 GL version 4.6.0 NVIDIA 591.86, NVIDIA Corporation
-[23Aug2026 19:29:08.207] [main/INFO] [net.neoforged.fml.loading.moddiscovery.locators.JarInJarDependencyLocator/]: Found 2 dependencies adding them to mods collection
-[23Aug2026 19:29:08.210] [main/INFO] [net.neoforged.fml.loading.moddiscovery.ModDiscoverer/]: 
+[23Aug2026 21:19:19.817] [main/INFO] [cpw.mods.modlauncher.Launcher/MODLAUNCHER]: ModLauncher running: args [--launchTarget, forgeclientdev, --version, 21.1.234, --assetIndex, 17, --assetsDir, C:\\Users\\Admin\\.gradle\\caches\\neoformruntime\\assets, --gameDir, ., --fml.fmlVersion, 4.0.42, --fml.mcVersion, 1.21.1, --fml.neoForgeVersion, 21.1.234, --fml.neoFormVersion, 20240808.144430]
+[23Aug2026 21:19:19.822] [main/INFO] [cpw.mods.modlauncher.Launcher/MODLAUNCHER]: JVM identified as Eclipse Adoptium OpenJDK 64-Bit Server VM 21.0.10+7-LTS
+[23Aug2026 21:19:19.823] [main/INFO] [cpw.mods.modlauncher.Launcher/MODLAUNCHER]: ModLauncher 11.0.5+main.901c6ea8 starting: java version 21.0.10 by Eclipse Adoptium; OS Windows 11 arch amd64 version 10.0
+[23Aug2026 21:19:19.956] [main/INFO] [net.neoforged.fml.loading.ImmediateWindowHandler/]: Loading ImmediateWindowProvider fmlearlywindow
+[23Aug2026 21:19:20.082] [main/INFO] [EARLYDISPLAY/]: Trying GL version 4.6
+[23Aug2026 21:19:20.318] [main/INFO] [EARLYDISPLAY/]: Requested GL version 4.6 got version 4.6
+[23Aug2026 21:19:20.447] [main/INFO] [mixin/]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=union:/C:/Users/Admin/.gradle/caches/modules-2/files-2.1/net.fabricmc/sponge-mixin/0.15.2+mixin.0.8.7/2af2f021d8e02a0220dc27a7a72b4666d66d44ca/sponge-mixin-0.15.2+mixin.0.8.7.jar%23138!/ Service=ModLauncher Env=CLIENT
+[23Aug2026 21:19:20.603] [pool-2-thread-1/INFO] [EARLYDISPLAY/]: GL info: NVIDIA GeForce RTX 3050/PCIe/SSE2 GL version 4.6.0 NVIDIA 591.86, NVIDIA Corporation
+[23Aug2026 21:19:20.940] [main/INFO] [net.neoforged.fml.loading.moddiscovery.locators.JarInJarDependencyLocator/]: Found 2 dependencies adding them to mods collection
+[23Aug2026 21:19:20.942] [main/INFO] [net.neoforged.fml.loading.moddiscovery.ModDiscoverer/]: 
      Mod List:
 		Name Version (Mod Id)
 
@@ -15,95 +15,100 @@
 		Minecraft 1.21.1 (minecraft)
 		NeoForge 21.1.234 (neoforge)
 		WeatherFlux 1.2.1 (weatherflux)
-[23Aug2026 19:29:09.585] [main/INFO] [mixin/]: Compatibility level set to JAVA_21
-[23Aug2026 19:29:09.597] [main/INFO] [cpw.mods.modlauncher.LaunchServiceHandler/MODLAUNCHER]: Launching target 'forgeclientdev' with arguments [--version, 21.1.234, --gameDir, ., --assetsDir, C:\Users\Admin\.gradle\caches\neoformruntime\assets, --assetIndex, 17]
-[23Aug2026 19:29:11.508] [Datafixer Bootstrap/INFO] [com.mojang.datafixers.DataFixerBuilder/]: 229 Datafixer optimizations took 333 milliseconds
-[23Aug2026 19:29:11.654] [pool-8-thread-1/INFO] [MixinExtras|Service/]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.3).
-[23Aug2026 19:29:18.155] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, location] and [teleport, destination] with inputs: [0.1 -0.5 .9, 0 0 0]
-[23Aug2026 19:29:18.159] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, location] and [teleport, targets] with inputs: [0.1 -0.5 .9, 0 0 0]
-[23Aug2026 19:29:18.167] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, destination] and [teleport, targets] with inputs: [Player, 0123, @e, dd12be42-52a9-4a91-a8a1-11c01849e498]
-[23Aug2026 19:29:18.171] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, targets] and [teleport, destination] with inputs: [Player, 0123, dd12be42-52a9-4a91-a8a1-11c01849e498]
-[23Aug2026 19:29:18.176] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, targets, location] and [teleport, targets, destination] with inputs: [0.1 -0.5 .9, 0 0 0]
-[23Aug2026 19:29:18.374] [Render thread/WARN] [net.minecraft.server.packs.VanillaPackResourcesBuilder/]: Assets URL 'union:/C:/Users/Admin/Documents/minecraft%20modding/AWIPS-CAVE-Plugin/build/moddev/artifacts/neoforge-21.1.234.jar%23189!/assets/.mcassetsroot' uses unexpected schema
-[23Aug2026 19:29:18.375] [Render thread/WARN] [net.minecraft.server.packs.VanillaPackResourcesBuilder/]: Assets URL 'union:/C:/Users/Admin/Documents/minecraft%20modding/AWIPS-CAVE-Plugin/build/moddev/artifacts/neoforge-21.1.234.jar%23189!/data/.mcassetsroot' uses unexpected schema
-[23Aug2026 19:29:18.416] [Render thread/INFO] [com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService/]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
-[23Aug2026 19:29:18.432] [Render thread/INFO] [net.minecraft.client.Minecraft/]: Setting user: Dev
-[23Aug2026 19:29:18.608] [Render thread/INFO] [net.minecraft.client.Minecraft/]: Backend library: LWJGL version 3.3.3+5
-[23Aug2026 19:29:18.943] [modloading-worker-0/INFO] [net.neoforged.neoforge.common.NeoForgeMod/NEOFORGE-MOD]: NeoForge mod loading, version 21.1.234, for MC 1.21.1
-[23Aug2026 19:29:20.097] [Render thread/INFO] [net.neoforged.neoforge.gametest.GameTestHooks/]: Enabled Gametest Namespaces: [awipscaveplugin]
-[23Aug2026 19:29:20.377] [Render thread/INFO] [net.minecraft.server.packs.resources.ReloadableResourceManager/]: Reloading ResourceManager: vanilla, mod_resources, mod/weatherflux, mod/awipscaveplugin, mod/neoforge
-[23Aug2026 19:29:20.393] [Worker-Main-1/INFO] [com.weatherflux.WeatherFlux/]: WeatherFlux weather engine online.
-[23Aug2026 19:29:20.515] [Worker-Main-9/INFO] [com.cave.acp.AwipsCavePlugin/]: Client started
-[23Aug2026 19:29:20.530] [Worker-Main-3/INFO] [net.minecraft.client.gui.font.providers.UnihexProvider/]: Found unifont_all_no_pua-15.1.05.hex, loading
-[23Aug2026 19:29:20.640] [Worker-Main-10/INFO] [net.minecraft.client.gui.font.providers.UnihexProvider/]: Found unifont_jp_patch-15.1.05.hex, loading
-[23Aug2026 19:29:22.273] [Render thread/WARN] [net.minecraft.client.sounds.SoundEngine/]: Missing sound for event: minecraft:item.goat_horn.play
-[23Aug2026 19:29:22.274] [Render thread/WARN] [net.minecraft.client.sounds.SoundEngine/]: Missing sound for event: minecraft:entity.goat.screaming.horn_break
-[23Aug2026 19:29:22.329] [Render thread/INFO] [com.mojang.blaze3d.audio.Library/]: OpenAL initialized on device OpenAL Soft on Speakers (High Definition Audio Device)
-[23Aug2026 19:29:22.330] [Render thread/INFO] [net.minecraft.client.sounds.SoundEngine/SOUNDS]: Sound engine started
-[23Aug2026 19:29:22.552] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 1024x512x4 minecraft:textures/atlas/blocks.png-atlas
-[23Aug2026 19:29:22.562] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 256x256x4 minecraft:textures/atlas/signs.png-atlas
-[23Aug2026 19:29:22.562] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x512x4 minecraft:textures/atlas/shield_patterns.png-atlas
-[23Aug2026 19:29:22.563] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x512x4 minecraft:textures/atlas/banner_patterns.png-atlas
-[23Aug2026 19:29:22.564] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 1024x1024x4 minecraft:textures/atlas/armor_trims.png-atlas
-[23Aug2026 19:29:22.569] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 128x64x4 minecraft:textures/atlas/decorated_pot.png-atlas
-[23Aug2026 19:29:22.569] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 256x256x4 minecraft:textures/atlas/chest.png-atlas
-[23Aug2026 19:29:22.570] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x256x4 minecraft:textures/atlas/beds.png-atlas
-[23Aug2026 19:29:22.570] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x256x4 minecraft:textures/atlas/shulker_boxes.png-atlas
-[23Aug2026 19:29:22.674] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas
-[23Aug2026 19:29:22.676] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x256x0 minecraft:textures/atlas/paintings.png-atlas
-[23Aug2026 19:29:22.678] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 256x128x0 minecraft:textures/atlas/mob_effects.png-atlas
-[23Aug2026 19:29:22.679] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 64x64x0 minecraft:textures/atlas/map_decorations.png-atlas
-[23Aug2026 19:29:22.679] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 1024x512x0 minecraft:textures/atlas/gui.png-atlas
-[23Aug2026 19:29:22.715] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader rendertype_entity_translucent_emissive could not find sampler named Sampler2 in the specified shader program.
-[23Aug2026 19:29:22.795] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named Tornado0 in the specified shader program.
-[23Aug2026 19:29:22.796] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named Tornado0B in the specified shader program.
-[23Aug2026 19:29:22.796] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named Tornado0C in the specified shader program.
-[23Aug2026 19:29:22.796] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named TornadoM in the specified shader program.
-[23Aug2026 19:29:22.796] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named TornadoMB in the specified shader program.
-[23Aug2026 19:29:22.796] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named TornadoMC in the specified shader program.
-[23Aug2026 19:29:22.796] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named WallCloud in the specified shader program.
-[23Aug2026 19:29:22.796] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named TornadoSwirl in the specified shader program.
-[23Aug2026 19:29:22.796] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named DebugView in the specified shader program.
-[23Aug2026 19:29:22.796] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named WallDrop in the specified shader program.
-[23Aug2026 19:29:22.849] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__funnel could not find uniform named DebugView in the specified shader program.
-[23Aug2026 19:29:22.901] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named TornadoM in the specified shader program.
-[23Aug2026 19:29:22.901] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named TornadoMB in the specified shader program.
-[23Aug2026 19:29:22.901] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named TornadoMC in the specified shader program.
-[23Aug2026 19:29:22.902] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named WallCloud in the specified shader program.
-[23Aug2026 19:29:22.902] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named TornadoSwirl in the specified shader program.
-[23Aug2026 19:29:22.902] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named WallDrop in the specified shader program.
-[23Aug2026 19:29:23.071] [Render thread/INFO] [net.neoforged.neoforge.client.entity.animation.json.AnimationLoader/]: Loaded 0 entity animations
-[23Aug2026 19:29:29.007] [Render thread/INFO] [net.minecraft.world.item.crafting.RecipeManager/]: Loaded 1306 recipes
-[23Aug2026 19:29:29.165] [Render thread/INFO] [net.minecraft.advancements.AdvancementTree/]: Loaded 1415 advancements
-[23Aug2026 19:29:29.576] [Server thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Starting integrated minecraft server version 1.21.1
-[23Aug2026 19:29:29.577] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Generating keypair
-[23Aug2026 19:29:30.463] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Preparing start region for dimension minecraft:overworld
-[23Aug2026 19:29:30.735] [progressListener/INFO] [net.minecraft.server.level.progress.LoggerChunkProgressListener/]: Preparing spawn area: 0%
-[23Aug2026 19:29:30.799] [Server thread/INFO] [net.neoforged.neoforge.server.permission.PermissionAPI/]: Successfully initialized permission handler neoforge:default_handler
-[23Aug2026 19:29:30.800] [Server thread/INFO] [com.cave.acp.AwipsCavePlugin/]: AWIPS CAVE Plugin loaded
-[23Aug2026 19:29:30.814] [progressListener/INFO] [net.minecraft.server.level.progress.LoggerChunkProgressListener/]: Time elapsed: 347 ms
-[23Aug2026 19:29:30.863] [Server thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Changing view distance to 12, from 10
-[23Aug2026 19:29:30.864] [Server thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Changing simulation distance to 12, from 0
-[23Aug2026 19:29:31.489] [Server thread/INFO] [net.minecraft.server.players.PlayerList/]: Dev[local:E:7efcc544] logged in with entity id 2 at (-345.48079871158166, 77.61256226106796, -75.37079759502431)
-[23Aug2026 19:29:31.550] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Dev joined the game
-[23Aug2026 19:29:32.143] [Render thread/INFO] [net.minecraft.advancements.AdvancementTree/]: Loaded 65 advancements
-[23Aug2026 19:29:52.024] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: [Dev: Set the time to 1000]
-[23Aug2026 19:29:52.031] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [System] [CHAT] Set the time to 1000
-[23Aug2026 19:30:20.452] [Server thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Saving and pausing game...
-[23Aug2026 19:30:20.477] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:overworld
-[23Aug2026 19:30:20.497] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:the_nether
-[23Aug2026 19:30:20.497] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:the_end
-[23Aug2026 19:30:20.909] [Server thread/INFO] [net.minecraft.server.network.ServerGamePacketListenerImpl/]: Dev lost connection: Disconnected
-[23Aug2026 19:30:20.910] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Dev left the game
-[23Aug2026 19:30:20.925] [Server thread/INFO] [net.minecraft.server.network.ServerCommonPacketListenerImpl/]: Stopping singleplayer server as player logged out
-[23Aug2026 19:30:20.978] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Stopping server
-[23Aug2026 19:30:20.978] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving players
-[23Aug2026 19:30:20.978] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving worlds
-[23Aug2026 19:30:21.235] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:overworld
-[23Aug2026 19:30:21.375] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:the_nether
-[23Aug2026 19:30:21.379] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:the_end
-[23Aug2026 19:30:21.396] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage (New World): All chunks are saved
-[23Aug2026 19:30:21.396] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
-[23Aug2026 19:30:21.396] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
-[23Aug2026 19:30:21.396] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage: All dimensions are saved
-[23Aug2026 19:30:22.710] [Render thread/INFO] [net.minecraft.client.Minecraft/]: Stopping!
+[23Aug2026 21:19:21.974] [main/INFO] [mixin/]: Compatibility level set to JAVA_21
+[23Aug2026 21:19:21.986] [main/INFO] [cpw.mods.modlauncher.LaunchServiceHandler/MODLAUNCHER]: Launching target 'forgeclientdev' with arguments [--version, 21.1.234, --gameDir, ., --assetsDir, C:\Users\Admin\.gradle\caches\neoformruntime\assets, --assetIndex, 17]
+[23Aug2026 21:19:24.082] [Datafixer Bootstrap/INFO] [com.mojang.datafixers.DataFixerBuilder/]: 229 Datafixer optimizations took 375 milliseconds
+[23Aug2026 21:19:24.185] [pool-8-thread-1/INFO] [MixinExtras|Service/]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.3).
+[23Aug2026 21:19:30.147] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, location] and [teleport, destination] with inputs: [0.1 -0.5 .9, 0 0 0]
+[23Aug2026 21:19:30.149] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, location] and [teleport, targets] with inputs: [0.1 -0.5 .9, 0 0 0]
+[23Aug2026 21:19:30.151] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, destination] and [teleport, targets] with inputs: [Player, 0123, @e, dd12be42-52a9-4a91-a8a1-11c01849e498]
+[23Aug2026 21:19:30.152] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, targets] and [teleport, destination] with inputs: [Player, 0123, dd12be42-52a9-4a91-a8a1-11c01849e498]
+[23Aug2026 21:19:30.153] [main/WARN] [net.minecraft.commands.Commands/]: Ambiguity between arguments [teleport, targets, location] and [teleport, targets, destination] with inputs: [0.1 -0.5 .9, 0 0 0]
+[23Aug2026 21:19:30.306] [Render thread/WARN] [net.minecraft.server.packs.VanillaPackResourcesBuilder/]: Assets URL 'union:/C:/Users/Admin/Documents/minecraft%20modding/AWIPS-CAVE-Plugin/build/moddev/artifacts/neoforge-21.1.234.jar%23189!/assets/.mcassetsroot' uses unexpected schema
+[23Aug2026 21:19:30.306] [Render thread/WARN] [net.minecraft.server.packs.VanillaPackResourcesBuilder/]: Assets URL 'union:/C:/Users/Admin/Documents/minecraft%20modding/AWIPS-CAVE-Plugin/build/moddev/artifacts/neoforge-21.1.234.jar%23189!/data/.mcassetsroot' uses unexpected schema
+[23Aug2026 21:19:30.339] [Render thread/INFO] [com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService/]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+[23Aug2026 21:19:30.352] [Render thread/INFO] [net.minecraft.client.Minecraft/]: Setting user: Dev
+[23Aug2026 21:19:30.465] [Render thread/INFO] [net.minecraft.client.Minecraft/]: Backend library: LWJGL version 3.3.3+5
+[23Aug2026 21:19:30.704] [modloading-worker-0/INFO] [net.neoforged.neoforge.common.NeoForgeMod/NEOFORGE-MOD]: NeoForge mod loading, version 21.1.234, for MC 1.21.1
+[23Aug2026 21:19:31.732] [Render thread/INFO] [net.neoforged.neoforge.gametest.GameTestHooks/]: Enabled Gametest Namespaces: [awipscaveplugin]
+[23Aug2026 21:19:32.019] [Render thread/INFO] [net.minecraft.server.packs.resources.ReloadableResourceManager/]: Reloading ResourceManager: vanilla, mod_resources, mod/weatherflux, mod/awipscaveplugin, mod/neoforge
+[23Aug2026 21:19:32.034] [Worker-Main-1/INFO] [com.weatherflux.WeatherFlux/]: WeatherFlux weather engine online.
+[23Aug2026 21:19:32.123] [Worker-Main-3/INFO] [net.minecraft.client.gui.font.providers.UnihexProvider/]: Found unifont_all_no_pua-15.1.05.hex, loading
+[23Aug2026 21:19:32.249] [Worker-Main-7/INFO] [net.minecraft.client.gui.font.providers.UnihexProvider/]: Found unifont_jp_patch-15.1.05.hex, loading
+[23Aug2026 21:19:32.315] [Worker-Main-8/INFO] [com.cave.acp.AwipsCavePlugin/]: Client started
+[23Aug2026 21:19:34.146] [Render thread/WARN] [net.minecraft.client.sounds.SoundEngine/]: Missing sound for event: minecraft:item.goat_horn.play
+[23Aug2026 21:19:34.147] [Render thread/WARN] [net.minecraft.client.sounds.SoundEngine/]: Missing sound for event: minecraft:entity.goat.screaming.horn_break
+[23Aug2026 21:19:34.221] [Render thread/INFO] [com.mojang.blaze3d.audio.Library/]: OpenAL initialized on device OpenAL Soft on Speakers (High Definition Audio Device)
+[23Aug2026 21:19:34.222] [Render thread/INFO] [net.minecraft.client.sounds.SoundEngine/SOUNDS]: Sound engine started
+[23Aug2026 21:19:34.493] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 1024x512x4 minecraft:textures/atlas/blocks.png-atlas
+[23Aug2026 21:19:34.502] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 256x256x4 minecraft:textures/atlas/signs.png-atlas
+[23Aug2026 21:19:34.503] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x512x4 minecraft:textures/atlas/shield_patterns.png-atlas
+[23Aug2026 21:19:34.503] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x512x4 minecraft:textures/atlas/banner_patterns.png-atlas
+[23Aug2026 21:19:34.504] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 1024x1024x4 minecraft:textures/atlas/armor_trims.png-atlas
+[23Aug2026 21:19:34.507] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 256x256x4 minecraft:textures/atlas/chest.png-atlas
+[23Aug2026 21:19:34.510] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 128x64x4 minecraft:textures/atlas/decorated_pot.png-atlas
+[23Aug2026 21:19:34.510] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x256x4 minecraft:textures/atlas/beds.png-atlas
+[23Aug2026 21:19:34.510] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x256x4 minecraft:textures/atlas/shulker_boxes.png-atlas
+[23Aug2026 21:19:34.574] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas
+[23Aug2026 21:19:34.575] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 512x256x0 minecraft:textures/atlas/paintings.png-atlas
+[23Aug2026 21:19:34.576] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 256x128x0 minecraft:textures/atlas/mob_effects.png-atlas
+[23Aug2026 21:19:34.576] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 64x64x0 minecraft:textures/atlas/map_decorations.png-atlas
+[23Aug2026 21:19:34.576] [Render thread/INFO] [net.minecraft.client.renderer.texture.TextureAtlas/]: Created: 1024x512x0 minecraft:textures/atlas/gui.png-atlas
+[23Aug2026 21:19:34.600] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader rendertype_entity_translucent_emissive could not find sampler named Sampler2 in the specified shader program.
+[23Aug2026 21:19:34.670] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named Tornado0 in the specified shader program.
+[23Aug2026 21:19:34.671] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named Tornado0B in the specified shader program.
+[23Aug2026 21:19:34.671] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named Tornado0C in the specified shader program.
+[23Aug2026 21:19:34.671] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named TornadoM in the specified shader program.
+[23Aug2026 21:19:34.671] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named TornadoMB in the specified shader program.
+[23Aug2026 21:19:34.671] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named TornadoMC in the specified shader program.
+[23Aug2026 21:19:34.671] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named WallCloud in the specified shader program.
+[23Aug2026 21:19:34.671] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named TornadoSwirl in the specified shader program.
+[23Aug2026 21:19:34.671] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named DebugView in the specified shader program.
+[23Aug2026 21:19:34.671] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__lean could not find uniform named WallDrop in the specified shader program.
+[23Aug2026 21:19:34.717] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__funnel could not find uniform named DebugView in the specified shader program.
+[23Aug2026 21:19:34.753] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named TornadoM in the specified shader program.
+[23Aug2026 21:19:34.753] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named TornadoMB in the specified shader program.
+[23Aug2026 21:19:34.753] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named TornadoMC in the specified shader program.
+[23Aug2026 21:19:34.753] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named WallCloud in the specified shader program.
+[23Aug2026 21:19:34.753] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named TornadoSwirl in the specified shader program.
+[23Aug2026 21:19:34.754] [Render thread/WARN] [net.minecraft.client.renderer.ShaderInstance/]: Shader weatherflux:cloud_ray__leandbg could not find uniform named WallDrop in the specified shader program.
+[23Aug2026 21:19:34.825] [Render thread/INFO] [net.neoforged.neoforge.client.entity.animation.json.AnimationLoader/]: Loaded 0 entity animations
+[23Aug2026 21:19:50.213] [Render thread/INFO] [net.minecraft.world.item.crafting.RecipeManager/]: Loaded 1306 recipes
+[23Aug2026 21:19:50.383] [Render thread/INFO] [net.minecraft.advancements.AdvancementTree/]: Loaded 1415 advancements
+[23Aug2026 21:19:50.801] [Server thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Starting integrated minecraft server version 1.21.1
+[23Aug2026 21:19:50.801] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Generating keypair
+[23Aug2026 21:19:51.695] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Preparing start region for dimension minecraft:overworld
+[23Aug2026 21:19:51.949] [progressListener/INFO] [net.minecraft.server.level.progress.LoggerChunkProgressListener/]: Preparing spawn area: 0%
+[23Aug2026 21:19:52.007] [Server thread/INFO] [net.neoforged.neoforge.server.permission.PermissionAPI/]: Successfully initialized permission handler neoforge:default_handler
+[23Aug2026 21:19:52.008] [Server thread/INFO] [com.cave.acp.AwipsCavePlugin/]: AWIPS CAVE Plugin loaded
+[23Aug2026 21:19:52.011] [progressListener/INFO] [net.minecraft.server.level.progress.LoggerChunkProgressListener/]: Time elapsed: 309 ms
+[23Aug2026 21:19:52.074] [Server thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Changing view distance to 12, from 10
+[23Aug2026 21:19:52.074] [Server thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Changing simulation distance to 12, from 0
+[23Aug2026 21:19:52.894] [Server thread/INFO] [net.minecraft.server.players.PlayerList/]: Dev[local:E:09ce73eb] logged in with entity id 13 at (-350.6963824059265, 64.0, -66.66607918264788)
+[23Aug2026 21:19:52.944] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Dev joined the game
+[23Aug2026 21:19:54.168] [Render thread/INFO] [net.minecraft.advancements.AdvancementTree/]: Loaded 83 advancements
+[23Aug2026 21:21:16.187] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: [Dev: Set the time to 1000]
+[23Aug2026 21:21:16.195] [Render thread/INFO] [net.minecraft.client.gui.components.ChatComponent/]: [System] [CHAT] Set the time to 1000
+[23Aug2026 21:21:20.260] [Server thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Saving and pausing game...
+[23Aug2026 21:21:20.287] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:overworld
+[23Aug2026 21:21:20.309] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:the_nether
+[23Aug2026 21:21:20.311] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:the_end
+[23Aug2026 21:22:04.059] [Server thread/INFO] [net.minecraft.client.server.IntegratedServer/]: Saving and pausing game...
+[23Aug2026 21:22:04.075] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:overworld
+[23Aug2026 21:22:04.085] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:the_nether
+[23Aug2026 21:22:04.086] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:the_end
+[23Aug2026 21:22:04.621] [Sound engine/ERROR] [com.mojang.blaze3d.audio.OpenAlUtil/]: Stop: Invalid name parameter.
+[23Aug2026 21:22:04.671] [Server thread/INFO] [net.minecraft.server.network.ServerGamePacketListenerImpl/]: Dev lost connection: Disconnected
+[23Aug2026 21:22:04.671] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Dev left the game
+[23Aug2026 21:22:04.683] [Server thread/INFO] [net.minecraft.server.network.ServerCommonPacketListenerImpl/]: Stopping singleplayer server as player logged out
+[23Aug2026 21:22:04.718] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Stopping server
+[23Aug2026 21:22:04.719] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving players
+[23Aug2026 21:22:04.719] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving worlds
+[23Aug2026 21:22:05.078] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:overworld
+[23Aug2026 21:22:05.556] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:the_nether
+[23Aug2026 21:22:05.560] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: Saving chunks for level 'ServerLevel[New World]'/minecraft:the_end
+[23Aug2026 21:22:05.569] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage (New World): All chunks are saved
+[23Aug2026 21:22:05.569] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[23Aug2026 21:22:05.569] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[23Aug2026 21:22:05.570] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: ThreadedAnvilChunkStorage: All dimensions are saved
+[23Aug2026 21:22:07.225] [Render thread/INFO] [net.minecraft.client.Minecraft/]: Stopping!

@@ -121,6 +121,13 @@ key_key.hotbar.6:key.keyboard.6
 key_key.hotbar.7:key.keyboard.7
 key_key.hotbar.8:key.keyboard.8
 key_key.hotbar.9:key.keyboard.9
+key_key.weatherflux.toggle_cloud_mode:key.keyboard.period
+key_key.weatherflux.open_settings:key.keyboard.semicolon
+key_key.weatherflux.radar_mode:key.keyboard.tab
+key_key.weatherflux.radar_warnings:key.keyboard.left.shift
+key_key.weatherflux.debug_view_prev:key.keyboard.unknown
+key_key.weatherflux.debug_view_next:key.keyboard.unknown
+key_key.weatherflux.debug_toggle:key.keyboard.unknown
 soundCategory_master:1.0
 soundCategory_music:0.0
 soundCategory_record:1.0

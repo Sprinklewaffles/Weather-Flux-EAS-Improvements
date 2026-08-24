@@ -62,7 +62,6 @@ public class AwipsCavePlugin {
 
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> AWIPS_CAVE_TAB = CREATIVE_MODE_TABS.register("awips_cave_tab", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.acp")) //The language key for the title of your CreativeModeTab
-            .withTabsBefore(CreativeModeTabs.COMBAT)
             .icon(() -> AWIPS_CAVE_LAPTOP_ITEM.get().getDefaultInstance())
             .displayItems((parameters, output) -> {
                 output.accept(AWIPS_CAVE_LAPTOP_ITEM.get());// Add the example item to the tab. For your own tabs, this method is preferred over the event

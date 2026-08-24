@@ -1,8 +1,6 @@
 {
-  "itemGroup.examplemod": "Example Mod Tab",
-  "block.examplemod.example_block": "Example Block",
-  "block.acp.awips_cave_laptop": "AWIPS CAVE Laptop",
-  "item.examplemod.example_item": "Example Item",
+  "itemGroup.acp": "AWIPS CAVE Plugin",
+  "block.awipscaveplugin.awips_cave_laptop": "AWIPS CAVE Laptop",
 
   "examplemod.configuration.title": "Example Mod Configs",
   "examplemod.configuration.section.examplemod.common.toml": "Example Mod Configs",
