@@ -60,14 +60,6 @@ public class CaveUI extends Screen {
     private int mapAreaY()       { return menuBarHScreen() + toolbarHScreen(); }
     private int fh()             { return this.font.lineHeight; }
 
-    private double toWorldX(double sx) {
-        return (sx - this.width / 2.0) / mapZoom + mapPanX;
-    }
-    private double toWorldY(double sy) {
-        double syWorkspace = sy - mapAreaY();
-        return (syWorkspace - (this.height - mapAreaY()) / 2.0) / mapZoom + mapPanY;
-    }
-
     private int menuX(int index) {
         int x = 2;
         for (int i = 0; i < index; i++)
@@ -113,15 +105,11 @@ public class CaveUI extends Screen {
         radarRenderer.setPan(mapPanX, mapPanY);
 
         long levelGameTime = this.minecraft != null && this.minecraft.level != null ? this.minecraft.level.getGameTime() : 0L;
-        long frameTicks = 600L;
-        long latestFrameTime = (levelGameTime / frameTicks) * frameTicks;
-        int frameOffset = warnGen.getCurrentFrame() - warnGen.getTotalFrames();
-        long frameGameTime = latestFrameTime + (frameOffset * frameTicks);
 
         radarRenderer.render(
                 g, 0, mapY, mapW, mapH,
                 radarMode, radarWarnings,
-                levelGameTime, warnGen.getCurrentFrame()
+                levelGameTime
         );
 
         double px = this.minecraft != null && this.minecraft.player != null ? this.minecraft.player.getX() : 0.0;
@@ -200,34 +188,12 @@ public class CaveUI extends Screen {
         int tx = 4;
         tx = drawToolbarBtn(g,"WORLD \u25BE",tx,tbY,th,ty,mx,my); tx+=4;
         divider(g,tx,tbY,th); tx+=6;
-        g.drawString(this.font,"Log 1050-150",tx,ty,TEXT_GRAY,false);
-        tx+=this.font.width("Log 1050-150")+8;
-        divider(g,tx,tbY,th); tx+=6;
-        tx=drawToolbarBtn(g,"Valid time seq \u25BE",tx,tbY,th,ty,mx,my); tx+=4;
+        g.drawString(this.font,"Live Scan (15s)",tx,ty,TEXT_GRAY,false);
+        tx+=this.font.width("Live Scan (15s)")+8;
         divider(g,tx,tbY,th); tx+=6;
         tx=drawToolbarBtn(g,"\u00B7 Clear",tx,tbY,th,ty,mx,my); tx+=6;
-
-        int[] btnTx = new int[4];
-        String[] navLabels = { "\u25C0\u25C0", "\u25C0", "\u25B6", "\u25B6\u25B6" };
-        int[] btnW = new int[4];
-        for (int i = 0; i < 4; i++) {
-            btnTx[i] = tx;
-            btnW[i]  = this.font.width(navLabels[i]) + 4;
-            tx = drawToolbarBtn(g, navLabels[i], tx, tbY, th, ty, mx, my);
-            tx += 2;
-        }
-        tx += 4;
         divider(g,tx,tbY,th); tx+=6;
 
-        warnGen.setFrameNavBounds(
-                (int)(btnTx[0]*TOOLBAR_SCALE),(int)((tbY+2)*TOOLBAR_SCALE),(int)(btnW[0]*TOOLBAR_SCALE),(int)((th-4)*TOOLBAR_SCALE),
-                (int)(btnTx[1]*TOOLBAR_SCALE),(int)((tbY+2)*TOOLBAR_SCALE),(int)(btnW[1]*TOOLBAR_SCALE),(int)((th-4)*TOOLBAR_SCALE),
-                (int)(btnTx[2]*TOOLBAR_SCALE),(int)((tbY+2)*TOOLBAR_SCALE),(int)(btnW[2]*TOOLBAR_SCALE),(int)((th-4)*TOOLBAR_SCALE),
-                (int)(btnTx[3]*TOOLBAR_SCALE),(int)((tbY+2)*TOOLBAR_SCALE),(int)(btnW[3]*TOOLBAR_SCALE),(int)((th-4)*TOOLBAR_SCALE)
-        );
-
-        String framesLabel = "Frames: " + warnGen.getCurrentFrame() + "/" + warnGen.getTotalFrames();
-        tx = drawToolbarBtn(g, framesLabel, tx, tbY, th, ty, mx, my); tx+=8;
         tx = drawToolbarBtn(g,"Mag: " + String.format("%.1f", mapZoom),tx,tbY,th,ty,mx,my); tx+=8;
         divider(g,tx,tbY,th); tx+=6;
 
@@ -384,13 +350,6 @@ public class CaveUI extends Screen {
         mapZoom = Math.clamp(mapZoom * factor, 0.1, 10.0);
 
         return true;
-    }
-
-    @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == 263) { warnGen.prevFrame(); return true; }
-        if (keyCode == 262) { warnGen.nextFrame(); return true; }
-        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override

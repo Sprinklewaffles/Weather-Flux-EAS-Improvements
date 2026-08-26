@@ -15,20 +15,12 @@ import java.util.List;
 
 public final class CaveRadarRenderer {
 
-    private static final int TOTAL_FRAMES = 12;
-    private static final long FRAME_TICKS = 600L;
     private static final int STEP = 4;
+    private static final long UPDATE_INTERVAL = 300L; // 15 seconds (20 ticks/sec * 15)
 
-    private final int[][] framePixels = new int[TOTAL_FRAMES][];
-    private final long[] frameTimes = new long[TOTAL_FRAMES];
-    private final int[] frameWidths = new int[TOTAL_FRAMES];
-    private final int[] frameHeights = new int[TOTAL_FRAMES];
-
-    public CaveRadarRenderer() {
-        for (int i = 0; i < TOTAL_FRAMES; i++) {
-            frameTimes[i] = -1;
-        }
-    }
+    private int[] cache;
+    private int cacheRows;
+    private long lastScan = -1L;
 
     private float zoom = 1.0f;
     private double panX = 0.0;
@@ -48,8 +40,7 @@ public final class CaveRadarRenderer {
                        int mapX, int mapY, int mapW, int mapH,
                        RadarMode mode,
                        boolean showWarnings,
-                       long levelGameTime,
-                       int currentFrame) {
+                       long gameTime) {
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !WeatherConfig.weatherIn((Level) mc.level)) return;
@@ -71,81 +62,67 @@ public final class CaveRadarRenderer {
         double centerX = px + panX;
         double centerZ = pz + panY;
 
-        long latestBucketTime = (levelGameTime / FRAME_TICKS) * FRAME_TICKS;
-
         boolean viewChanged = cacheZoom != zoom || cachePanX != panX || cachePanY != panY
                 || cacheRadX != radX || cacheRadY != radY || cacheMode != mode;
 
-        if (viewChanged) {
+        if (viewChanged || cache == null || (gameTime - lastScan >= UPDATE_INTERVAL)) {
             cacheZoom = zoom; cachePanX = panX; cachePanY = panY;
             cacheRadX = radX; cacheRadY = radY; cacheMode = mode;
+            lastScan = gameTime;
+
+            rescan(radX, radY, scale, centerX, centerZ, gameTime, mode);
         }
 
-        for (int i = 0; i < TOTAL_FRAMES; i++) {
-            long slotTime = latestBucketTime - ((TOTAL_FRAMES - 1 - i) * FRAME_TICKS);
+        int rows = cacheRows;
 
-            if (viewChanged || frameTimes[i] != slotTime || framePixels[i] == null) {
-                frameTimes[i] = slotTime;
-                frameWidths[i] = radX * 2;
-                frameHeights[i] = radY * 2;
-                framePixels[i] = scanSlot(radX, radY, scale, centerX, centerZ, mode);
+        for (int sx = -radX; sx < radX; sx += STEP) {
+            for (int sy = -radY; sy < radY; sy += STEP) {
+                int i = (sx + radX) / STEP;
+                int j = (sy + radY) / STEP;
+                int color = cache[i * rows + j];
+
+                if ((color >>> 24) >= 8) {
+                    double screenX = cx + sx;
+                    double screenY = cy + sy;
+                    g.fill((int) screenX, (int) screenY, (int) screenX + STEP, (int) screenY + STEP, color);
+                }
             }
-        }
-
-        int selectedIndex = Math.clamp(currentFrame - 1, 0, TOTAL_FRAMES - 1);
-        int[] pixels = framePixels[selectedIndex];
-        int w = frameWidths[selectedIndex];
-        int h = frameHeights[selectedIndex];
-
-        if (pixels != null) {
-            renderPixels(g, pixels, cx, cy, w, h);
         }
 
         if (showWarnings) {
-            drawWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ);
+            drawWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ, gameTime);
         }
     }
 
-    private int[] scanSlot(int radX, int radY, float scale, double px, double pz, RadarMode mode) {
-        int w = radX * 2;
-        int h = radY * 2;
-        int[] buffer = new int[w * h];
+    private void rescan(int radX, int radY, float scale, double px, double pz, long now, RadarMode mode) {
+        int cols = 2 * radX / STEP + 2;
+        int rows = 2 * radY / STEP + 2;
+        cacheRows = rows;
+
+        if (cache == null || cache.length != cols * rows) {
+            cache = new int[cols * rows];
+        }
+
         float invScale = 1.0f / scale;
 
-        for (int x = 0; x < w; x++) {
-            for (int y = 0; y < h; y++) {
-                int sx = x - radX;
-                int sy = y - radY;
+        for (int sx = -radX; sx < radX; sx += STEP) {
+            for (int sy = -radY; sy < radY; sy += STEP) {
                 double wx = px + sx * invScale;
                 double wz = pz + sy * invScale;
-
-                buffer[y * w + x] = RadarField.sampleColor(mode, px, pz, wx, wz, System.currentTimeMillis());
-            }
-        }
-        return buffer;
-    }
-
-    private void renderPixels(GuiGraphics g, int[] pixels, int cx, int cy, int w, int h) {
-        int startX = cx - w/2;
-        int startY = cy - h/2;
-
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int color = pixels[y * w + x];
-                if ((color >>> 24) >= 8) {
-                    g.fill(startX + x, startY + y, startX + x + 1, startY + y + 1, color);
-                }
+                int i = (sx + radX) / STEP;
+                int j = (sy + radY) / STEP;
+                cache[i * rows + j] = RadarField.sampleColor(mode, px, pz, wx, wz, now);
             }
         }
     }
 
     private void drawWarnings(GuiGraphics g, int cx, int cy, int radX, int radY,
-                              float scale, double centerX, double centerZ) {
+                              float scale, double centerX, double centerZ, long now) {
 
-        drawCycloneWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ);
+        drawCycloneWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ, now);
         int maxRad = Math.max(radX, radY);
 
-        for (RadarWarnings.WarnPoly wp : RadarWarnings.get(ClientWeatherState.cells(), ClientWeatherState.tornadoes, ClientWeatherState.windDir, System.currentTimeMillis())) {
+        for (RadarWarnings.WarnPoly wp : RadarWarnings.get(ClientWeatherState.cells(), ClientWeatherState.tornadoes, ClientWeatherState.windDir, now)) {
             float[] sx = new float[4];
             float[] sy = new float[4];
 
@@ -165,14 +142,14 @@ public final class CaveRadarRenderer {
     }
 
     private void drawCycloneWarnings(GuiGraphics g, int cx, int cy, int radX, int radY,
-                                     float scale, double px, double pz) {
+                                     float scale, double px, double pz, long now) {
 
         List<CycloneSnapshot> cyclones = ClientWeatherState.cyclones();
         if (cyclones.isEmpty()) return;
 
         int maxRad = Math.max(radX, radY);
 
-        for (CycloneWarnings.Cell cell : CycloneWarnings.cells(cyclones, System.currentTimeMillis())) {
+        for (CycloneWarnings.Cell cell : CycloneWarnings.cells(cyclones, now)) {
             float sx0 = (float) ((cell.x0() - px) * scale);
             float sz0 = (float) ((cell.z0() - pz) * scale);
             float sx1 = (float) ((cell.x1() - px) * scale);
