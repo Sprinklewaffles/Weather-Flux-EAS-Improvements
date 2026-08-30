@@ -266,7 +266,7 @@ public class WarnGen {
         int framesUntilExpiry = (int) (warningDurationMinutes * 4 * VECTOR_LENGTH_SCALE);
         double dist = Math.sqrt(dispVelX*dispVelX + dispVelY*dispVelY);
         if (dist == 0) return;
-        double nx = dispVelX/dist, ny = dispVelY/dist;
+        double nx = -dispVelX/dist, ny = -dispVelY/dist;  // Negate 180 degrees
         double perpX = -ny, perpY = nx;
 
         int baseFrame = Math.max(dispDotAFrame, dispDotBFrame);
@@ -275,14 +275,14 @@ public class WarnGen {
 
         double sx1 = worldToScreenX(startX);
         double sy1 = worldToScreenY(startY);
-        double endX = startX + dispVelX * framesUntilExpiry;
-        double endY = startY + dispVelY * framesUntilExpiry;
+        double endX = startX - dispVelX * framesUntilExpiry;  // Negate here
+        double endY = startY - dispVelY * framesUntilExpiry;
         double sxExp = worldToScreenX(endX);
         double syExp = worldToScreenY(endY);
         drawLine(g, (int)sx1, (int)sy1, (int)sxExp, (int)syExp, WHITE);
         for (int f = 1; f <= framesUntilExpiry; f++) {
-            double hx = startX + dispVelX * f;
-            double hy = startY + dispVelY * f;
+            double hx = startX - dispVelX * f;  // Negate here
+            double hy = startY - dispVelY * f;
             if (Math.abs(hx) > 20000 || Math.abs(hy) > 20000) continue;
             double shx = worldToScreenX(hx);
             double shy = worldToScreenY(hy);
@@ -920,7 +920,7 @@ public class WarnGen {
         double startY = dotAY + (baseFrame - dotAFrame) * velY;
 
         double polyLength = velDist * framesUntilExpiry * POLY_LENGTH_SCALE;
-        double nx = velX / velDist, ny = velY / velDist;
+        double nx = -velX / velDist, ny = -velY / velDist;  // Negate 180 degrees to match arrow
         double perpX = -ny, perpY = nx;
         double pixelAhead = Math.max(velDist * 0.5, polyLength * 0.05);
 
@@ -988,9 +988,6 @@ public class WarnGen {
         if (df == 0) return;
         velX = (double)(dotBX - dotAX) / df;
         velY = (double)(dotBY - dotAY) / df;
-        // Negate to reverse direction for forward-in-time projection
-        velX = -velX;
-        velY = -velY;
     }
 
     private void drawLine(GuiGraphics g, int x0, int y0, int x1, int y1, int color) {

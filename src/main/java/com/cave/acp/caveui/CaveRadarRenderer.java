@@ -16,11 +16,14 @@ import java.util.List;
 public final class CaveRadarRenderer {
 
     private static final int STEP = 4;
-    private static final long UPDATE_INTERVAL = 300L; // 15 seconds (20 ticks/sec * 15)
+    private static final long UPDATE_INTERVAL = 300L; // 15 seconds
 
     private int[] cache;
     private int cacheRows;
     private long lastScan = -1L;
+
+    private static final float MARGIN = 1.5f;
+    private float cacheScale = -1f;
 
     private float zoom = 1.0f;
     private double panX = 0.0;
@@ -62,29 +65,51 @@ public final class CaveRadarRenderer {
         double centerX = px + panX;
         double centerZ = pz + panY;
 
-        boolean viewChanged = cacheZoom != zoom || cachePanX != panX || cachePanY != panY
-                || cacheRadX != radX || cacheRadY != radY || cacheMode != mode;
+        int scanRadX = (int) (radX * MARGIN);
+        int scanRadY = (int) (radY * MARGIN);
 
-        if (viewChanged || cache == null || (gameTime - lastScan >= UPDATE_INTERVAL)) {
+        int shiftX = (int) Math.round((cachePanX - panX) * scale);
+        int shiftY = (int) Math.round((cachePanY - panY) * scale);
+
+        int maxMarginX = scanRadX - radX;
+        int maxMarginY = scanRadY - radY;
+        boolean pannedOutOfBounds = Math.abs(shiftX) > maxMarginX || Math.abs(shiftY) > maxMarginY;
+
+        boolean timeElapsed = (gameTime - lastScan >= UPDATE_INTERVAL);
+        boolean viewChanged = cacheZoom != zoom || cacheMode != mode || cacheRadX != radX || cacheRadY != radY;
+
+        if (cache == null || timeElapsed || viewChanged || pannedOutOfBounds) {
             cacheZoom = zoom; cachePanX = panX; cachePanY = panY;
             cacheRadX = radX; cacheRadY = radY; cacheMode = mode;
-            lastScan = gameTime;
+            cacheScale = scale;
 
-            rescan(radX, radY, scale, centerX, centerZ, gameTime, mode);
+            if (timeElapsed || lastScan == -1L) {
+                lastScan = gameTime;
+            }
+
+            rescan(scanRadX, scanRadY, scale, centerX, centerZ, gameTime, mode);
+
+            shiftX = 0;
+            shiftY = 0;
         }
 
         int rows = cacheRows;
 
-        for (int sx = -radX; sx < radX; sx += STEP) {
-            for (int sy = -radY; sy < radY; sy += STEP) {
-                int i = (sx + radX) / STEP;
-                int j = (sy + radY) / STEP;
+        for (int sx = -scanRadX; sx < scanRadX; sx += STEP) {
+            for (int sy = -scanRadY; sy < scanRadY; sy += STEP) {
+                int i = (sx + scanRadX) / STEP;
+                int j = (sy + scanRadY) / STEP;
                 int color = cache[i * rows + j];
 
                 if ((color >>> 24) >= 8) {
-                    double screenX = cx + sx;
-                    double screenY = cy + sy;
-                    g.fill((int) screenX, (int) screenY, (int) screenX + STEP, (int) screenY + STEP, color);
+                    int screenX = cx + sx + shiftX;
+                    int screenY = cy + sy + shiftY;
+
+                    if (screenX + STEP >= mapX && screenX <= mapX + mapW &&
+                            screenY + STEP >= mapY && screenY <= mapY + mapH) {
+
+                        g.fill(screenX, screenY, screenX + STEP, screenY + STEP, color);
+                    }
                 }
             }
         }
