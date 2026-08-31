@@ -15,28 +15,31 @@ import java.util.List;
 
 public final class CaveRadarRenderer {
 
-    private static final int STEP = 4;
-    private static final long UPDATE_INTERVAL = 300L; // 15 seconds
+    private static final int STEP = 1;
+    private static final float MARGIN = 1.5f;
+    private static final long UPDATE_INTERVAL = 300L;
+    private static final float MAX_ZOOM = 16.0f;
 
     private int[] cache;
     private int cacheRows;
     private long lastScan = -1L;
 
-    private static final float MARGIN = 1.5f;
     private float cacheScale = -1f;
 
     private float zoom = 1.0f;
     private double panX = 0.0;
     private double panY = 0.0;
 
-    private float cacheZoom = -1f;
     private double cachePanX = 0;
     private double cachePanY = 0;
     private int cacheRadX = 0;
     private int cacheRadY = 0;
     private RadarMode cacheMode = null;
 
-    public void setZoom(float zoom) { this.zoom = zoom; }
+    public void setZoom(float zoom) {
+        this.zoom = Math.min(zoom, MAX_ZOOM);
+    }
+
     public void setPan(double panX, double panY) { this.panX = panX; this.panY = panY; }
 
     public void render(GuiGraphics g,
@@ -55,8 +58,11 @@ public final class CaveRadarRenderer {
         int radX = (mapW / 2) + STEP;
         int radY = (mapH / 2) + STEP;
 
-        int worldRange = Math.round(WeatherConfig.radarDefaultRange() * zoom);
-        float scale = exactRadY / (float) worldRange;
+        int currentWorldRange = Math.round(WeatherConfig.radarDefaultRange() * zoom);
+        float currentScale = exactRadY / (float) currentWorldRange;
+
+        int maxWorldRange = Math.round(WeatherConfig.radarDefaultRange() * MAX_ZOOM);
+        float maxScale = exactRadY / (float) maxWorldRange;
 
         g.fill(mapX, mapY, mapX + mapW, mapY + mapH, 0xCC000000);
 
@@ -68,30 +74,27 @@ public final class CaveRadarRenderer {
         int scanRadX = (int) (radX * MARGIN);
         int scanRadY = (int) (radY * MARGIN);
 
-        int shiftX = (int) Math.round((cachePanX - panX) * scale);
-        int shiftY = (int) Math.round((cachePanY - panY) * scale);
-
-        int maxMarginX = scanRadX - radX;
-        int maxMarginY = scanRadY - radY;
-        boolean pannedOutOfBounds = Math.abs(shiftX) > maxMarginX || Math.abs(shiftY) > maxMarginY;
-
         boolean timeElapsed = (gameTime - lastScan >= UPDATE_INTERVAL);
-        boolean viewChanged = cacheZoom != zoom || cacheMode != mode || cacheRadX != radX || cacheRadY != radY;
+        boolean configChanged = cacheMode != mode || cacheRadX != radX || cacheRadY != radY;
 
-        if (cache == null || timeElapsed || viewChanged || pannedOutOfBounds) {
-            cacheZoom = zoom; cachePanX = panX; cachePanY = panY;
-            cacheRadX = radX; cacheRadY = radY; cacheMode = mode;
-            cacheScale = scale;
+        if (cache == null || timeElapsed || configChanged) {
+            cachePanX = panX;
+            cachePanY = panY;
+            cacheRadX = radX;
+            cacheRadY = radY;
+            cacheMode = mode;
+            cacheScale = maxScale;
 
             if (timeElapsed || lastScan == -1L) {
                 lastScan = gameTime;
             }
 
-            rescan(scanRadX, scanRadY, scale, centerX, centerZ, gameTime, mode);
-
-            shiftX = 0;
-            shiftY = 0;
+            rescan(scanRadX, scanRadY, maxScale, centerX, centerZ, gameTime, mode);
         }
+
+        float factor = currentScale / cacheScale;
+        double offsetX = (cachePanX - panX) * currentScale;
+        double offsetY = (cachePanY - panY) * currentScale;
 
         int rows = cacheRows;
 
@@ -102,20 +105,34 @@ public final class CaveRadarRenderer {
                 int color = cache[i * rows + j];
 
                 if ((color >>> 24) >= 8) {
-                    int screenX = cx + sx + shiftX;
-                    int screenY = cy + sy + shiftY;
+                    double x0 = cx + sx * factor + offsetX;
+                    double y0 = cy + sy * factor + offsetY;
+                    double x1 = cx + (sx + STEP) * factor + offsetX;
+                    double y1 = cy + (sy + STEP) * factor + offsetY;
 
-                    if (screenX + STEP >= mapX && screenX <= mapX + mapW &&
-                            screenY + STEP >= mapY && screenY <= mapY + mapH) {
+                    int ix0 = (int) Math.floor(x0);
+                    int iy0 = (int) Math.floor(y0);
+                    int ix1 = (int) Math.ceil(x1);
+                    int iy1 = (int) Math.ceil(y1);
 
-                        g.fill(screenX, screenY, screenX + STEP, screenY + STEP, color);
+                    if (ix1 >= mapX && ix0 <= mapX + mapW &&
+                            iy1 >= mapY && iy0 <= mapY + mapH) {
+
+                        int drawX0 = Math.max(mapX, ix0);
+                        int drawY0 = Math.max(mapY, iy0);
+                        int drawX1 = Math.min(mapX + mapW, ix1);
+                        int drawY1 = Math.min(mapY + mapH, iy1);
+
+                        if (drawX1 > drawX0 && drawY1 > drawY0) {
+                            g.fill(drawX0, drawY0, drawX1, drawY1, color);
+                        }
                     }
                 }
             }
         }
 
         if (showWarnings) {
-            drawWarnings(g, cx, cy, radX, radY, scale, centerX, centerZ, gameTime);
+            drawWarnings(g, cx, cy, radX, radY, currentScale, centerX, centerZ, gameTime);
         }
     }
 

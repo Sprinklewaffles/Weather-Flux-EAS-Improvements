@@ -347,7 +347,7 @@ public class CaveUI extends Screen {
         double wx = (sx - cx) / mapZoom;
         double wy = (sy - cy) / mapZoom;
 
-        mapZoom = Math.clamp(mapZoom * factor, 0.1, 10.0);
+        mapZoom = Math.clamp(mapZoom * factor, 0.1, 5.1);
 
         return true;
     }
