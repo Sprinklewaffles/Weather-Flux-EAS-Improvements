@@ -27,14 +27,18 @@ public final class CaveRadarRenderer {
     private float cacheScale = -1f;
 
     private float zoom = 1.0f;
-    private double panX = 0.0;
-    private double panY = 0.0;
+    double panX = 0.0;
+    double panY = 0.0;
 
     private double cachePanX = 0;
     private double cachePanY = 0;
     private int cacheRadX = 0;
     private int cacheRadY = 0;
     private RadarMode cacheMode = null;
+
+    public long getLastScan() {
+        return lastScan;
+    }
 
     public void setZoom(float zoom) {
         this.zoom = Math.min(zoom, MAX_ZOOM);

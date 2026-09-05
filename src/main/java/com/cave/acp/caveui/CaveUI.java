@@ -119,7 +119,7 @@ public class CaveUI extends Screen {
         int worldRange = Math.round(WeatherConfig.radarDefaultRange() * (float)mapZoom);
         double trueRadarScale = exactRadY / (double) worldRange;
 
-        warnGen.setRadarTransform(px + mapPanX, pz + mapPanY, trueRadarScale, mapW, mapH, mapY);
+        warnGen.setRadarTransform(px + mapPanX, pz + mapPanY, trueRadarScale, mapW, mapH, mapY, radarRenderer.getLastScan());
 
         warnGen.renderMapElements(g, this.font);
 
