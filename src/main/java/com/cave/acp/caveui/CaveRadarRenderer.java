@@ -7,9 +7,18 @@ import com.weatherflux.client.radar.CycloneWarnings;
 import com.weatherflux.client.ClientWeatherState;
 import com.weatherflux.config.WeatherConfig;
 import com.weatherflux.network.CycloneSnapshot;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.world.level.Level;
+import org.joml.Matrix4f;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.MeshData;
 
 import java.util.List;
 
@@ -93,7 +102,7 @@ public final class CaveRadarRenderer {
                 lastScan = gameTime;
             }
 
-            rescan(scanRadX, scanRadY, maxScale, centerX, centerZ, gameTime, mode);
+            rescan(scanRadX, scanRadY, maxScale, centerX, centerZ, px, pz, gameTime, mode);
         }
 
         float factor = currentScale / cacheScale;
@@ -140,7 +149,7 @@ public final class CaveRadarRenderer {
         }
     }
 
-    private void rescan(int radX, int radY, float scale, double px, double pz, long now, RadarMode mode) {
+    private void rescan(int radX, int radY, float scale, double centerX, double centerZ, double playerX, double playerZ, long now, RadarMode mode) {
         int cols = 2 * radX / STEP + 2;
         int rows = 2 * radY / STEP + 2;
         cacheRows = rows;
@@ -153,11 +162,11 @@ public final class CaveRadarRenderer {
 
         for (int sx = -radX; sx < radX; sx += STEP) {
             for (int sy = -radY; sy < radY; sy += STEP) {
-                double wx = px + sx * invScale;
-                double wz = pz + sy * invScale;
+                double wx = centerX + sx * invScale;
+                double wz = centerZ + sy * invScale;
                 int i = (sx + radX) / STEP;
                 int j = (sy + radY) / STEP;
-                cache[i * rows + j] = RadarField.sampleColor(mode, px, pz, wx, wz, now);
+                cache[i * rows + j] = RadarField.sampleColor(mode, playerX, playerZ, wx, wz, now);
             }
         }
     }
@@ -232,49 +241,57 @@ public final class CaveRadarRenderer {
         }
     }
 
-    private static void fillPoly(GuiGraphics g, float[][] poly, float ox, float oy, int argb) {
-        var mc = Minecraft.getInstance();
-        var vc = mc.renderBuffers().bufferSource().getBuffer(net.minecraft.client.renderer.RenderType.gui());
-        var m = g.pose().last().pose();
-
-        int a = argb >>> 24 & 255;
-        int r = argb >> 16 & 255;
-        int gr = argb >> 8 & 255;
-        int b = argb & 255;
-
-        float[] xs = poly[0];
-        float[] ys = poly[1];
-        int n = xs.length;
-        float area2 = 0.0f;
-
-        for (int i = 0; i < n; ++i) {
-            int j = (i + 1) % n;
-            area2 += xs[i] * ys[j] - xs[j] * ys[i];
-        }
-
-        boolean flip = area2 > 0.0f;
-
-        for (int i = 1; i + 1 < n; ++i) {
-            int ib = flip ? i + 1 : i;
-            int ic = flip ? i : i + 1;
-            vc.addVertex(m, ox + xs[0], oy + ys[0], 0.0f).setColor(r, gr, b, a);
-            vc.addVertex(m, ox + xs[ib], oy + ys[ib], 0.0f).setColor(r, gr, b, a);
-            vc.addVertex(m, ox + xs[ic], oy + ys[ic], 0.0f).setColor(r, gr, b, a);
-            vc.addVertex(m, ox + xs[ic], oy + ys[ic], 0.0f).setColor(r, gr, b, a);
+    private static void fillPoly(GuiGraphics g, float[][] vertices, int cx, int cy, int color) {
+        if (vertices.length < 3) return;
+        for (int i = 1; i < vertices.length - 1; i++) {
+            int x0 = Math.round(cx + vertices[0][0]);
+            int y0 = Math.round(cy + vertices[0][1]);
+            int x1 = Math.round(cx + vertices[i][0]);
+            int y1 = Math.round(cy + vertices[i][1]);
+            int x2 = Math.round(cx + vertices[i + 1][0]);
+            int y2 = Math.round(cy + vertices[i + 1][1]);
+            fillTriangle(g, x0, y0, x1, y1, x2, y2, color);
         }
     }
 
-    private void drawLine(GuiGraphics g, float x0, float y0, float x1, float y1, float thick, int color) {
-        float dx = x1 - x0;
-        float dy = y1 - y0;
-        float len = (float) Math.sqrt(dx * dx + dy * dy);
-        if (len < 1.0e-4f) return;
+    private static void fillTriangle(GuiGraphics g, int x0, int y0, int x1, int y1, int x2, int y2, int color) {
+        Matrix4f matrix = g.pose().last().pose();
 
-        int t = Math.max(1, Math.round(thick));
-        g.pose().pushPose();
-        g.pose().translate(x0, y0, 0.0f);
-        g.pose().mulPose(com.mojang.math.Axis.ZP.rotation((float) Math.atan2(dy, dx)));
-        g.fill(0, -t / 2, Math.round(len), t / 2 + 1, color);
-        g.pose().popPose();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+        Tesselator tesselator = Tesselator.getInstance();
+        BufferBuilder bufferbuilder = tesselator.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+
+        bufferbuilder.addVertex(matrix, (float) x0, (float) y0, 0.0F).setColor(color);
+        bufferbuilder.addVertex(matrix, (float) x1, (float) y1, 0.0F).setColor(color);
+        bufferbuilder.addVertex(matrix, (float) x2, (float) y2, 0.0F).setColor(color);
+
+        MeshData meshData = bufferbuilder.buildOrThrow();
+        BufferUploader.drawWithShader(meshData);
+
+        RenderSystem.disableBlend();
+    }
+
+    private static void drawLine(GuiGraphics g, float x0, float y0, float x1, float y1, float thickness, int color) {
+        int ix0 = Math.round(x0);
+        int iy0 = Math.round(y0);
+        int ix1 = Math.round(x1);
+        int iy1 = Math.round(y1);
+
+        int dx = Math.abs(ix1 - ix0);
+        int dy = Math.abs(iy1 - iy0);
+        int sx = ix0 < ix1 ? 1 : -1;
+        int sy = iy0 < iy1 ? 1 : -1;
+        int err = dx - dy;
+
+        while (true) {
+            g.fill(ix0, iy0, ix0 + 1, iy0 + 1, color);
+            if (ix0 == ix1 && iy0 == iy1) break;
+            int e2 = 2 * err;
+            if (e2 > -dy) { err -= dy; ix0 += sx; }
+            if (e2 < dx)  { err += dx; iy0 += sy; }
+        }
     }
 }

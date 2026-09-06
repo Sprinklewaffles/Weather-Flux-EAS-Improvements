@@ -1,7 +1,6 @@
 package com.cave.acp.caveui;
 
-import com.mojang.blaze3d.pipeline.RenderTarget;
-import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -59,17 +58,19 @@ public class WarnGen {
     private int selectedEditMode = 2;
     private Set<Integer> selectedThreats = new HashSet<>();
     private boolean tornadoTag = false;
-    private boolean severeHailObserved = false;
-    private boolean severeWindObserved = false;
+    private int EitherObserved = 0;
     private boolean additionalReports = false;
     private int selectedLocations = 1;
-    private Set<Integer> selectedCTAs = new HashSet<>();
-    private Set<Integer> selectedSpecialCTAs = new HashSet<>();
-    private Set<Integer> selectedMiscCTAs = new HashSet<>();
+    private int torselectedCTAs = 2;
+    private int selectedCTAs = 1;
+    private int torselectedSpecialCTAs = 0;
+    private int selectedSpecialCTAs = 0;
+    private int selectedMiscCTAs = 0;
     private boolean reportToLaw = false;
     private int selectedBasis = 1;
     private int selectedWind = 0;
     private int selectedHail = 0;
+    private int selectedTorType = 1;
     private boolean hazardTornado = false;
     private boolean hazardDamage = false;
     private int     phase      = 0;
@@ -203,7 +204,15 @@ public class WarnGen {
     }
 
     public boolean hasStatus() { return phase > 0 || open; }
-    public void toggleOpen()   { open = !open; }
+
+    public void toggleOpen() {
+        open = !open;
+
+        if (open && phase == 0) {
+            this.freeDotX = radarPanX;
+            this.freeDotY = radarPanY;
+        }
+    }
 
     public int  getCurrentFrame() { return currentFrame; }
     public int  getTotalFrames()  { return totalFrames; }
@@ -259,86 +268,80 @@ public class WarnGen {
         if (hasStatus()) renderBottomStatus(g, font, sw, sh);
     }
 
-    private int getContrastColor(int screenX, int screenY) {
-        Minecraft mc = Minecraft.getInstance();
-        RenderTarget rt = mc.getMainRenderTarget();
-        if (rt == null) return WHITE;
-
-        int windowW = mc.getWindow().getWidth();
-        int windowH = mc.getWindow().getHeight();
-        if (windowW <= 0 || windowH <= 0) return WHITE;
-
-        double scaleX = (double) rt.width / windowW;
-        double scaleY = (double) rt.height / windowH;
-
-        int bufferX = (int) (screenX * scaleX);
-        int bufferY = (int) ((mc.getWindow().getGuiScaledHeight() - screenY) * scaleY);
-
-        bufferX = Math.clamp(bufferX, 0, rt.width - 1);
-        bufferY = Math.clamp(bufferY, 0, rt.height - 1);
-
-        try (NativeImage img = new NativeImage(rt.width, rt.height, false)) {
-            RenderSystem.bindTexture(rt.getColorTextureId());
-            img.downloadTexture(0, false);
-            int pixel = img.getPixelRGBA(bufferX, bufferY);
-            int r = (pixel) & 0xFF;
-            int g = (pixel >> 8) & 0xFF;
-            int b = (pixel >> 16) & 0xFF;
-
-            double luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b);
-            return luminance > 128 ? BLACK : WHITE;
-        } catch (Exception e) {
-            return WHITE;
-        }
-    }
-
     private void renderDot(GuiGraphics g, Font font) {
         double worldX = (draggingDotIdx == 0) ? dragCurrentX : activeDotX();
         double worldY = (draggingDotIdx == 0) ? dragCurrentY : activeDotY();
-        double sx = worldToScreenX(worldX);
-        double sy = worldToScreenY(worldY);
-
-        int ix = (int)sx, iy = (int)sy;
+        int ix = (int) worldToScreenX(worldX);
+        int iy = (int) worldToScreenY(worldY);
         int r = 3;
+        int BLACK = 0xFF000000;
 
-        int drawColor = getContrastColor(ix, iy);
+        g.flush();
 
-        g.fill(ix-r, iy-r, ix+r, iy+r, drawColor);
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(
+                GlStateManager.SourceFactor.ONE_MINUS_DST_COLOR,
+                GlStateManager.DestFactor.ZERO
+        );
 
-        int invColor = (drawColor == WHITE) ? BLACK : WHITE;
-        g.fill(ix-r, iy-r, ix-r+1, iy-r+1, invColor); g.fill(ix+r-1, iy-r, ix+r, iy-r+1, invColor);
-        g.fill(ix-r, iy+r-1, ix-r+1, iy+r, invColor); g.fill(ix+r-1, iy+r-1, ix+r, iy+r, invColor);
+        g.fill(ix - r, iy - r - 1, ix + r, iy + r + 1, BLACK);
+        g.fill(ix - r - 1, iy - r, ix + r + 1, iy + r, BLACK);
+
+        g.fill(ix - r, iy - r, ix + r, iy + r, WHITE);
 
         if (open && selectedEditMode != 0) {
             int rr = 7;
-            g.fill(ix-rr, iy-rr, ix+rr, iy-rr+1, drawColor); g.fill(ix-rr, iy+rr-1, ix+rr, iy+rr, drawColor);
-            g.fill(ix-rr, iy-rr, ix-rr+1, iy+rr, drawColor); g.fill(ix+rr-1, iy-rr, ix+rr, iy+rr, drawColor);
+            g.fill(ix - rr - 1, iy - rr - 1, ix + rr + 1, iy - rr + 2, BLACK);
+            g.fill(ix - rr - 1, iy + rr - 2, ix + rr + 1, iy + rr + 1, BLACK);
+            g.fill(ix - rr - 1, iy - rr - 1, ix - rr + 2, iy + rr + 1, BLACK);
+            g.fill(ix + rr - 2, iy - rr - 1, ix + rr + 1, iy + rr + 1, BLACK);
+
+            g.fill(ix - rr, iy - rr, ix + rr, iy - rr + 1, WHITE);
+            g.fill(ix - rr, iy + rr - 1, ix + rr, iy + rr, WHITE);
+            g.fill(ix - rr, iy - rr, ix - rr + 1, iy + rr, WHITE);
+            g.fill(ix + rr - 1, iy - rr, ix + rr, iy + rr, WHITE);
         }
 
-        if (phase < 3) {
+        if (phase < 2) {
             String lbl;
             int sec = getSecondsUntilRefresh();
             if (phase == 0) {
                 lbl = "Drag me to storm";
-            } else if (phase == 1) {
-                long refreshesPassed = getRefreshesPassed();
-                if (refreshesPassed == 0) {
-                    lbl = "Drag me to storm again when radar refreshes (" + sec + "s)";
-                } else {
-                    lbl = "Drag me to storm again";
-                }
             } else {
-                lbl = "Drag me to storm again";
+                long refreshesPassed = getRefreshesPassed();
+                lbl = (refreshesPassed == 0)
+                        ? "Drag me to storm again when radar refreshes (" + sec + "s)"
+                        : "Drag me to storm again";
             }
-            g.drawString(font, lbl, ix + 10, iy - fh(font)/2, drawColor, false);
+
+            int tx = ix + 10;
+            int ty = iy - fh(font) / 2;
+
+            g.drawString(font, lbl, tx - 1, ty, BLACK, false);
+            g.drawString(font, lbl, tx + 1, ty, BLACK, false);
+            g.drawString(font, lbl, tx, ty - 1, BLACK, false);
+            g.drawString(font, lbl, tx, ty + 1, BLACK, false);
+
+            g.drawString(font, lbl, tx, ty, WHITE, false);
         }
+
+        g.flush();
+        RenderSystem.defaultBlendFunc();
+    }
+
+    private void drawOutlinedLine(GuiGraphics g, int x0, int y0, int x1, int y1) {
+        drawLine(g, x0 - 1, y0, x1 - 1, y1, BLACK);
+        drawLine(g, x0 + 1, y0, x1 + 1, y1, BLACK);
+        drawLine(g, x0, y0 - 1, x1, y1 - 1, BLACK);
+        drawLine(g, x0, y0 + 1, x1, y1 + 1, BLACK);
+        drawLine(g, x0, y0, x1, y1, WHITE);
     }
 
     private void drawVertexTriangle(GuiGraphics g, int cx, int cy) {
         int s = (selectedEditMode == 1) ? 2 : 5;
-        drawLine(g, cx-s, cy+s, cx+s, cy+s, WHITE);
-        drawLine(g, cx+s, cy+s, cx,   cy-s, WHITE);
-        drawLine(g, cx,   cy-s, cx-s, cy+s, WHITE);
+        drawOutlinedLine(g, cx-s, cy+s, cx+s, cy+s);
+        drawOutlinedLine(g, cx+s, cy+s, cx,   cy-s);
+        drawOutlinedLine(g, cx,   cy-s, cx-s, cy+s);
     }
 
     private void renderVector(GuiGraphics g) {
@@ -359,14 +362,14 @@ public class WarnGen {
         double endY = startY - dispVelY * framesUntilExpiry;
         double sxExp = worldToScreenX(endX);
         double syExp = worldToScreenY(endY);
-        drawLine(g, (int)sx1, (int)sy1, (int)sxExp, (int)syExp, WHITE);
+        drawOutlinedLine(g, (int)sx1, (int)sy1, (int)sxExp, (int)syExp);
 
         if (dispActiveDotNumber == 3) {
             double hx = dispDotAX + dispVelX;
             double hy = dispDotAY + dispVelY;
             double shx = worldToScreenX(hx);
             double shy = worldToScreenY(hy);
-            drawLine(g, (int)(shx-perpX*6), (int)(shy-perpY*6), (int)(shx+perpX*6), (int)(shy+perpY*6), WHITE);
+            drawOutlinedLine(g, (int)(shx-perpX*6), (int)(shy-perpY*6), (int)(shx+perpX*6), (int)(shy+perpY*6));
         }
 
         for (int f = 1; f <= framesUntilExpiry; f++) {
@@ -375,13 +378,13 @@ public class WarnGen {
             if (Math.abs(hx) > 20000 || Math.abs(hy) > 20000) continue;
             double shx = worldToScreenX(hx);
             double shy = worldToScreenY(hy);
-            drawLine(g, (int)(shx-perpX*5), (int)(shy-perpY*5), (int)(shx+perpX*5), (int)(shy+perpY*5), WHITE);
+            drawOutlinedLine(g, (int)(shx-perpX*5), (int)(shy-perpY*5), (int)(shx+perpX*5), (int)(shy+perpY*5));
         }
 
         double bx = sxExp - nx*10, by2 = syExp - ny*10;
-        drawLine(g, (int)sxExp, (int)syExp, (int)(bx+perpX*6), (int)(by2+perpY*6), WHITE);
-        drawLine(g, (int)sxExp, (int)syExp, (int)(bx-perpX*6), (int)(by2-perpY*6), WHITE);
-        drawLine(g, (int)(bx+perpX*6), (int)(by2+perpY*6), (int)(bx-perpX*6), (int)(by2-perpY*6), WHITE);
+        drawOutlinedLine(g, (int)sxExp, (int)syExp, (int)(bx+perpX*6), (int)(by2+perpY*6));
+        drawOutlinedLine(g, (int)sxExp, (int)syExp, (int)(bx-perpX*6), (int)(by2-perpY*6));
+        drawOutlinedLine(g, (int)(bx+perpX*6), (int)(by2+perpY*6), (int)(bx-perpX*6), (int)(by2-perpY*6));
 
         if (polyCreated) {
             if (warnedAreaVisible) renderPolygonDots(g);
@@ -391,7 +394,7 @@ public class WarnGen {
                 double sy_i = worldToScreenY(polyYs[i]);
                 double sx_next = worldToScreenX(polyXs[next]);
                 double sy_next = worldToScreenY(polyYs[next]);
-                drawLine(g, (int)sx_i, (int)sy_i, (int)sx_next, (int)sy_next, WHITE);
+                drawOutlinedLine(g, (int)sx_i, (int)sy_i, (int)sx_next, (int)sy_next);
             }
             for (int i=0; i<polyVertexCount; i++) {
                 double sx = worldToScreenX(polyXs[i]);
@@ -510,8 +513,8 @@ public class WarnGen {
         }
 
         int btnY = oy + panelH - 16;
-        flatBtn(g, font, ox+CONTENT_X, btnY, font.width("Create Text")+8, 12, "Create Text");
-        flatBtn(g, font, ox+panelW-font.width("Close")-12, btnY, font.width("Close")+8, 12, "Close");
+        flatBtn(g, font, ox+CONTENT_X, btnY, font.width("Create Text")+8, 12, "Create Text", "create_text");
+        flatBtn(g, font, ox+panelW-font.width("Close")-12, btnY, font.width("Close")+8, 12, "Close", "close_panel");
 
         g.pose().popPose();
     }
@@ -588,7 +591,7 @@ public class WarnGen {
         g.drawString(font, "Time Range / Duration", cx, cy, TEXT_NORMAL, false);
         cy += fh(font) + 2;
 
-        String currentLabel = warningDurationMinutes + " minute" + (warningDurationMinutes > 1 ? "s" : "") + " (" + warningDurationMinutes + "x)";
+        String currentLabel = (warningDurationMinutes * 2) + " minutes";
 
         flatBtn(g, font, cx, cy, 140, 14, currentLabel, "duration_dropdown_toggle");
         cy += 16;
@@ -600,7 +603,7 @@ public class WarnGen {
                 int fg = isSelected ? WHITE : TEXT_NORMAL;
 
                 g.fill(cx, cy, cx + 140, cy + 12, bg);
-                g.drawString(font, m + " Minute" + (m > 1 ? "s" : "") + " (" + m + "x)", cx + 4, cy + 2, fg, false);
+                g.drawString(font, (m * 2) + " minutes", cx + 4, cy + 2, fg, false);
                 checkboxPositions.put("duration_opt_" + m, new int[]{cx, cy, 140, 12});
                 cy += 13;
             }
@@ -641,77 +644,175 @@ public class WarnGen {
     private int drawRightOptions(GuiGraphics g, Font font, int ox, int cy, int pw) {
         int cx = ox + CONTENT_X;
         int listWidth = pw - CONTENT_X - 10;
-        int indentWidth = listWidth - SECTION_INDENT;
 
+        // TORNADO
         if (selectedProduct == 0) {
-            g.drawString(font, "BASIS FOR WARNING (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
-            cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 0, "Radar indicated rotation", "basis_0"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 1, "Observed tornado", "basis_1"); cy += fh(font) + 2;
 
             cy += 4;
-            g.drawString(font, "TORNADO DAMAGE THREAT (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
+            g.drawString(font, "TYPE OF WARNING", cx, cy, PANEL_TITLE, false);
             cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, selectedWind == 0, "Considerable", "wind_0"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, selectedWind == 1, "Catastrophic (TORNADO EMERGENCY)", "wind_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedTorType == 0, "Landspout/Very Weak Tornado",      "tor_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedTorType == 1, "BASE TORNADO WARNING",             "tor_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedTorType == 2, "CONSIDERABLE (PDS)",               "tor_2"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedTorType == 3, "CATASTROPHIC (TORNADO EMERGENCY)", "tor_3"); cy += fh(font) + 2;
+
+            cy += 4;
+            g.drawString(font, "BASIS FOR WARNING (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 0, "Doppler radar indicated",                          "basis_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 1, "Squall line w/ embedded tornadoes",                "basis_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 2, "Radar confirmed tornado (TDS sig - OBSERVED tag)", "basis_2"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 3, "Trained weather spotters reported a tornado",      "basis_3"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 4, "Law enforcement reported a tornado",               "basis_4"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 5, "Emergency management reported a tornado",          "basis_5"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 6, "Broadcast media reported a tornado",               "basis_6"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 7, "Public reported a tornado",                        "basis_7"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 8, "Waterspout moving onshore",                        "basis_8"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 9, "Spotters reported a funnel cloud",                 "basis_9"); cy += fh(font) + 2;
 
             cy += 4;
             g.drawString(font, "MAX HAIL SIZE (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
             cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, selectedHail == 0, "Quarter (1\")", "hail_0"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, selectedHail == 1, "Golf Ball (1 3/4\")", "hail_1"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, selectedHail == 2, "Baseball (2 3/4\")", "hail_2"); cy += fh(font) + 2;
-        } else if (selectedProduct == 1) {
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 0,  "NO HAIL",                         "hail_0");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 1,  "Small Hail",                      "hail_1");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 2,  "Quarter size hail (1\")",         "hail_2");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 3,  "Half Dollar size hail (1 1/4\")", "hail_3");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 4,  "Ping pong size hail (1 1/2\")",   "hail_4");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 5,  "Golf ball size hail (1 3/4\")",   "hail_5");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 6,  "Two Inch hail (2\")",             "hail_6");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 7,  "Tennis ball hail (2 1/2\")",      "hail_7");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 8,  "Baseball size hail (2 3/4\")",    "hail_8");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 9,  "Three Inch hail (3\")",           "hail_9");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 10, "Softball size hail (4\")",        "hail_10"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 11, "Grapefruit size hail (4 1/2\")",  "hail_11"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 12, "DVD size hail (5\")",             "hail_12"); cy += fh(font) + 2;
+
+            cy += 4;
+            g.drawString(font, "ADDITIONAL REPORTS", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, additionalReports, "Select to include additional tornado/damage information...", "ar_1"); cy += fh(font) + 2;
+
+            cy += 4;
+            g.drawString(font, "LOCATIONS IMPACTED", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedLocations == 0, "Select for pathcast",                    "loc_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedLocations == 1, "Select for a list of cities",            "loc_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedLocations == 2, "Special heads-up for large event/venue", "loc_2"); cy += fh(font) + 2;
+
+            cy += 4;
+            g.drawString(font, "CALLS TO ACTION (CHOOSE 1 OR MORE)", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 0, "**TOR EMERGENCY CTA** (CATASTROPHIC Tag use only)", "tcta_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 1, "TOR Replaces Severe Thunderstorm Warning",          "tcta_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 2, "Default safety rules - includes mobile homes",      "tcta_2"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 3, "Default safety rules for urban - no mobile homes",  "tcta_3"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 4, "Safety rules for motorists",                        "tcta_4"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 5, "Rain wrapped tornado",                              "tcta_5"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 6, "Tornadoes at night",                                "tcta_6"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 7, "Large/Violent tornado",                             "tcta_7"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 8, "Report Svr Wx to Law Enforcement Agency",           "tcta_8"); cy += fh(font) + 2;
+
+            cy += 4;
+            g.drawString(font, "SPECIAL CASE CALLS TO ACTION", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 1, "Squall line tornadoes",             "tscta_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 2, "Over Water - boaters seek shelter", "tscta_2"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 3, "Wind driven hail indicated",        "tscta_3"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 4, "Wind driven hail observed",         "tscta_4"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 5, "Torrential rainfall",               "tscta_5"); cy += fh(font) + 2;
+        }
+
+        // SEVERE THUNDERSTORM
+        else if (selectedProduct == 1) {
+
+            cy += 4;
             g.drawString(font, "BASIS FOR WARNING (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
             cy += fh(font) + 2;
-            String[] basisOptions = { "Doppler radar indicated", "Trained spotters reported", "Law Enforcement Reported", "Emergency Management Reported", "Broadcast Media Reported", "Public reported" };
-            for (int i = 0; i < basisOptions.length; i++) {
-                drawListOption(g, font, cx, cy, listWidth, selectedBasis == i, basisOptions[i], "basis_" + i); cy += fh(font) + 2;
-            }
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 0, "Doppler radar indicated",       "basis_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 1, "Trained spotters reported",     "basis_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 2, "Law Enforcement Reported",      "basis_2"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 3, "Emergency Management Reported", "basis_3"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 4, "Broadcast Media Reported",      "basis_4"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedBasis == 5, "Public reported",               "basis_5"); cy += fh(font) + 2;
 
             cy += 4;
             g.drawString(font, "THREAT (CHOOSE UP TO 1 EACH WIND/HAIL)", cx, cy, PANEL_TITLE, false);
             cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWind == 1, "60 mph wind", "wind_1");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWind == 2, "70 mph wind", "wind_2");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWind == 3, "80 mph wind", "wind_3");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWind == 4, "90 mph wind", "wind_4");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWind == 5, "100 mph wind", "wind_5"); cy += fh(font) + 2;
 
-            String[] winds = { "60 mph", "70 mph", "80 mph", "90 mph", "100 mph" };
-            g.drawString(font, "Wind:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false); cy += fh(font) + 1;
-            for (int i = 0; i < winds.length; i++) {
-                drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, selectedWind == i, winds[i], "wind_" + i); cy += fh(font) + 2;
-            }
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 1,  "Quarter size hail (1\")",         "hail_1");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 2,  "Half Dollar size hail (1 1/4\")", "hail_2");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 3,  "Ping pong size hail (1 1/2\")",   "hail_3");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 4,  "Golf ball size hail (1 3/4\")",   "hail_4");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 5,  "Two Inch hail (2\")",             "hail_5");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 6,  "Tennis ball hail (2 1/2\")",      "hail_6");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 7,  "Baseball size hail (2 3/4\")",    "hail_7");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 8,  "Three Inch hail (3\")",           "hail_8");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 9,  "Softball size hail (4\")",        "hail_9");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 10, "Grapefruit size hail (4 1/2\")",  "hail_10"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedHail == 11, "DVD size hail (5\")",             "hail_11"); cy += fh(font) + 2;
 
-            cy += 2;
-            String[] hail = { "Penny (1/2\")", "Nickel (7/8\")", "Quarter (1\")", "Half Dollar (1 1/4\")", "Ping Pong (1 1/2\")", "Golf Ball (1 3/4\")", "Two Inch", "Tennis Ball (2 1/2\")", "Baseball (2 3/4\")", "Three Inch", "Softball (3 3/4\")", "Grapefruit (4 1/2\")", "DVD Size (5\")" };
-            g.drawString(font, "Hail:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false); cy += fh(font) + 1;
-            for (int i = 0; i < hail.length; i++) {
-                drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, selectedHail == i, hail[i], "hail_" + i); cy += fh(font) + 2;
-            }
-        }
+            cy += 4;
+            g.drawString(font, "SELECT FROM BELOW IF EITHER", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, EitherObserved == 1, "Select for Observed Hail", "eobs_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, EitherObserved == 2, "Select for Observed Wind", "eobs_2"); cy += fh(font) + 2;
 
-        cy += 4; sep(g, ox, cy); cy += 4;
+            cy += 4;
+            g.drawString(font, "TORNADO TAG", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, tornadoTag, "SELECT FOR TORNADO...POSSIBLE TAG", "tornado_tag"); cy += fh(font) + 2;
 
-        g.drawString(font, "SELECT FROM BELOW IF EITHER", cx, cy, PANEL_TITLE, false); cy += fh(font) + 3;
-        g.drawString(font, "SEVERE HAIL OR WIND OBSERVED:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false); cy += fh(font) + 1;
-        drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, severeHailObserved, "Select for observed hail", "hail_observed"); cy += fh(font) + 2;
-        drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, severeWindObserved, "Select for observed wind", "wind_observed"); cy += fh(font) + 3;
+            cy += 4;
+            g.drawString(font, "ADDITIONAL REPORTS", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, additionalReports, "Select to include additional hail and/or wind reports", "additional_reports"); cy += fh(font) + 2;
 
-        g.drawString(font, "TORNADO TAG:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false); cy += fh(font) + 1;
-        drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, tornadoTag, "SELECT FOR TORNADO...POSSIBLE TAG", "tornado_tag"); cy += fh(font) + 3;
+            cy += 4;
+            g.drawString(font, "LOCATIONS IMPACTED", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedLocations == 0, "Select for pathcast",                    "loc_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedLocations == 1, "Select for a list of cities",            "loc_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedLocations == 2, "Special heads-up for large event/venue", "loc_2"); cy += fh(font) + 2;
 
-        g.drawString(font, "ADDITIONAL REPORTS:", cx + SECTION_INDENT, cy, TEXT_NORMAL, false); cy += fh(font) + 1;
-        drawListOption(g, font, cx + SECTION_INDENT + 12, cy, indentWidth - 12, additionalReports, "Select to include additional hail and/or wind reports", "additional_reports"); cy += fh(font) + 3;
+            cy += 4;
+            g.drawString(font, "CALLS TO ACTION (CHOOSE 1 OR MORE)", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            g.drawString(font, "(B) = Base (E) = Elevated CTA Statements", cx, cy, TEXT_NORMAL, false);
+            cy += fh(font) + 2;
 
-        sep(g, ox, cy); cy += 4;
-        g.drawString(font, "LOCATIONS IMPACTED:", cx, cy, PANEL_TITLE, false); cy += fh(font) + 2;
-        drawListOption(g, font, cx + SECTION_INDENT, cy, indentWidth, selectedLocations == 0, "Select for pathcast", "loc_0"); cy += fh(font) + 2;
-        drawListOption(g, font, cx + SECTION_INDENT, cy, indentWidth, selectedLocations == 1, "Select for a list of cities", "loc_1"); cy += fh(font) + 2;
-        drawListOption(g, font, cx + SECTION_INDENT, cy, indentWidth, selectedLocations == 2, "Special heads-up for large event/venue", "loc_2"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 0,  "Tor Watch In Effect or TOR...POSSIBLE Tag",                  "cta_0");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 1,  "(B) Generic threat - standard CTA",                          "cta_1");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 2,  "(B) Large Hail and Deadly Lightning",                        "cta_2");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 3,  "(B) Large Hail and Damaging Wind",                           "cta_3");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 4,  "(B) This storm is producing large hail",                     "cta_4");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 5,  "(B) This storm is producing widespread wind damage",         "cta_5");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 6,  "(E) This is a dangerous storm (Large DESTRUCTIVE Hail)",     "cta_6");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 7,  "(E) Winds in excess of 80 mph (Tor-like wind speeds)",       "cta_7");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 8,  "(E) This is a potentially deadly storm",                     "cta_8");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 9,  "(E) This storm is producing widespread wind damage",         "cta_9");  cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 10, "(E) This storm is producing destructive winds/large hail",   "cta_10"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedCTAs == 11, "Report Svr Wx to Law Enforcement Agency",                    "cta_11"); cy += fh(font) + 2;
 
-        sep(g, ox, cy); cy += 4;
+            cy += 4;
+            g.drawString(font, "SPECIAL CASE CALLS TO ACTION", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedSpecialCTAs == 1, "(B) Preceding svr gust front/outflow...no rain/thunder expected",             "scta_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedSpecialCTAs == 2, "(E) Thunderstorm lines can produce tornadoes (can use w/TOR...POSSIBLE tag)", "scta_2"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedSpecialCTAs == 3, "(E) Supercells can produce all types of svr...includes tornado",              "scta_3"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedSpecialCTAs == 4, "(E) Wind driven hail indicated",                                              "scta_4"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedSpecialCTAs == 5, "(E) Wind driven hail observed",                                               "scta_5"); cy += fh(font) + 2;
 
-        g.drawString(font, "CALLS TO ACTION (CHOOSE 1 OR MORE)", cx, cy, PANEL_TITLE, false); cy += fh(font) + 2;
-        String[] ctas = { "(B) Generic threat - standard CTA", "(B) Large Hail and Deadly Lightning", "(E) This is a dangerous storm (Large DESTRUCTIVE Hail)" };
-        for (int i = 0; i < ctas.length; i++) {
-            drawListOption(g, font, cx + SECTION_INDENT, cy, indentWidth, selectedCTAs.contains(i), ctas[i], "cta_" + i); cy += fh(font) + 2;
+            cy += 4;
+            g.drawString(font, "MISCELLANEOUS CALLS TO ACTION", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedMiscCTAs == 1, "Lightning in addition to hail/winds", "mcta_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedMiscCTAs == 2, "Over Lake - Boaters seek shelter",    "mcta_2"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedMiscCTAs == 3, "Torrential rainfall",                 "mcta_3"); cy += fh(font) + 2;
         }
 
         cy += 4; sep(g, ox, cy); cy += 4;
@@ -728,9 +829,6 @@ public class WarnGen {
 
     public boolean mouseClicked(Font font, double screenX, double screenY, double worldX, double worldY,
                                 int button, int sw, int sh) {
-        double wx = screenToWorldX(screenX);
-        double wy = screenToWorldY(screenY);
-
         if (inRect(screenX,screenY,btnFirstX,btnFirstY,btnFirstW,btnFirstH)) { firstFrame(); return true; }
         if (inRect(screenX,screenY,btnPrevX, btnPrevY, btnPrevW, btnPrevH))  { prevFrame();  return true; }
         if (inRect(screenX,screenY,btnNextX, btnNextY, btnNextW, btnNextH))  { nextFrame();  return true; }
@@ -797,7 +895,10 @@ public class WarnGen {
                             selectedProduct = Integer.parseInt(id.substring(8));
                             return true;
                         }
-
+                        if (id.startsWith("tor_")) {
+                            selectedTorType = Integer.parseInt(id.substring(4));
+                            return true;
+                        }
                         if (id.startsWith("basis_")) {
                             selectedBasis = Integer.parseInt(id.substring(6));
                             return true;
@@ -826,29 +927,30 @@ public class WarnGen {
                             return true;
                         }
                         if (id.equals("tornado_tag")) { tornadoTag = !tornadoTag; return true; }
-                        if (id.equals("hail_observed")) { severeHailObserved = !severeHailObserved; return true; }
-                        if (id.equals("wind_observed")) { severeWindObserved = !severeWindObserved; return true; }
-                        if (id.equals("additional_reports")) { additionalReports = !additionalReports; return true; }
+                        if (id.equals("eobs_1")) { EitherObserved = (EitherObserved == 1) ? 0 : 1; return true; }
+                        if (id.equals("eobs_2")) { EitherObserved = (EitherObserved == 2) ? 0 : 2; return true; }
+                        if (id.equals("additional_reports") || id.equals("ar_1")) { additionalReports = !additionalReports; return true; }
+                        if (id.startsWith("tcta_")) {
+                            torselectedCTAs = Integer.parseInt(id.substring(5));
+                            return true;
+                        }
+                        if (id.startsWith("tscta_")) {
+                            torselectedSpecialCTAs = Integer.parseInt(id.substring(6));
+                            return true;
+                        }
                         if (id.startsWith("cta_")) {
-                            int idx = Integer.parseInt(id.substring(4));
-                            if (selectedCTAs.contains(idx)) selectedCTAs.remove(idx);
-                            else selectedCTAs.add(idx);
+                            selectedCTAs = Integer.parseInt(id.substring(4));
+                            return true;
+                        }
+                        if (id.startsWith("scta_")) {
+                            selectedSpecialCTAs = Integer.parseInt(id.substring(5));
+                            return true;
+                        }
+                        if (id.startsWith("mcta_")) {
+                            selectedMiscCTAs = Integer.parseInt(id.substring(5));
                             return true;
                         }
                         if (id.equals("report_law")) { reportToLaw = !reportToLaw; return true; }
-                        if (id.startsWith("special_cta_")) {
-                            int idx = Integer.parseInt(id.substring(12));
-                            if (selectedSpecialCTAs.contains(idx)) selectedSpecialCTAs.remove(idx);
-                            else selectedSpecialCTAs.add(idx);
-                            return true;
-                        }
-                        if (id.startsWith("misc_cta_")) {
-                            int idx = Integer.parseInt(id.substring(9));
-                            if (selectedMiscCTAs.contains(idx)) selectedMiscCTAs.remove(idx);
-                            else selectedMiscCTAs.add(idx);
-                            return true;
-                        }
-
                         if (id.equals("warned_visible")) { warnedAreaVisible = !warnedAreaVisible; return true; }
                         if (id.equals("reset_tracking")) { resetState(); return true; }
                         if (id.equals("track_0")) { selectedTrackType = 0; return true; }
@@ -857,6 +959,7 @@ public class WarnGen {
                         if (id.equals("edit_2")) { selectedEditMode = 2; return true; }
                         if (id.equals("redraw_hatched")) { if (phase >= 2) createPolygon(); return true; }
                         if (id.equals("redraw_track")) { if (phase >= 2) createPolygon(); return true; }
+                        if (id.equals("close_panel")) { open = false; return true; }
                     }
                 }
                 return true;
@@ -891,8 +994,8 @@ public class WarnGen {
         }
         if (draggingPanel) {
             panelX=(int)(screenX-dragOffX); panelY=(int)(screenY-dragOffY);
-            panelX=Math.clamp(panelX,0,(int)(sw - panelW*PANEL_SCALE));
-            panelY=Math.clamp(panelY,0,(int)(sh - panelH*PANEL_SCALE));
+            panelX = Math.max(0, Math.min((int)(sw - panelW * PANEL_SCALE), panelX));
+            panelY = Math.max(0, Math.min((int)(sh - panelH * PANEL_SCALE), panelY));
             return true;
         }
         return false;
@@ -1153,12 +1256,6 @@ public class WarnGen {
     }
 
     private void sep(GuiGraphics g,int ox,int cy){g.fill(ox+2,cy,ox+panelW-2,cy+1,PANEL_SEP);}
-    private void flatBtn(GuiGraphics g,Font font,int x,int y,int w,int h,String label){
-        g.fill(x,y,x+w,y+h,PANEL_BG);
-        g.fill(x,y,x+w,y+1,PANEL_BDR);g.fill(x,y,x+1,y+h,PANEL_BDR);
-        g.fill(x+w-1,y,x+w,y+h,PANEL_BDR);g.fill(x,y+h-1,x+w,y+h,PANEL_BDR);
-        g.drawString(font,label,x+3,y+(h-fh(font))/2,TEXT_NORMAL,false);
-    }
 
     private void drawRadio(GuiGraphics g, Font font, int cx, int cy, boolean sel, String label, String id) {
         g.fill(cx-3,cy-3,cx+3,cy+3,PANEL_BDR);g.fill(cx-2,cy-2,cx+2,cy+2,WHITE);

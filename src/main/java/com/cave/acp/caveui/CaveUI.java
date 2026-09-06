@@ -1,9 +1,12 @@
 package com.cave.acp.caveui;
 
+import com.cave.acp.network.CustomWarning;
+import com.cave.acp.network.IssueWarningPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.weatherflux.client.radar.RadarMode;
 import com.weatherflux.config.WeatherConfig;
@@ -123,10 +126,31 @@ public class CaveUI extends Screen {
 
         warnGen.renderMapElements(g, this.font);
 
+        // Render laptop position marker
+        double laptopScreenX = (mapW / 2.0) - (mapPanX * trueRadarScale);
+        double laptopScreenY = mapY + (mapH / 2.0) - (mapPanY * trueRadarScale);
+        drawLaptopMarker(g, laptopScreenX, laptopScreenY);
+
         g.pose().popPose();
         g.disableScissor();
 
         warnGen.renderUIElements(g, this.font, mouseX, mouseY, this.width, this.height);
+    }
+
+    private void drawLaptopMarker(GuiGraphics g, double lx, double ly) {
+        int x = (int) Math.round(lx);
+        int y = (int) Math.round(ly);
+
+        g.fill(x - 3, y - 4, x + 4, y + 5, 0xFF000000);
+        g.fill(x - 4, y - 3, x + 5, y + 4, 0xFF000000);
+
+        g.fill(x - 2, y - 3, x + 3, y + 4, 0xFFFFFFFF);
+        g.fill(x - 3, y - 2, x + 4, y + 3, 0xFFFFFFFF);
+
+        g.fill(x - 1, y - 2, x + 2, y + 3, 0xFF50B4FF);
+        g.fill(x - 2, y - 1, x + 3, y + 2, 0xFF50B4FF);
+
+        g.fill(x, y, x + 1, y + 1, 0xFFFFFFFF);
     }
 
     private void renderMenuBar(GuiGraphics g, int mouseX, int mouseY) {
@@ -265,11 +289,6 @@ public class CaveUI extends Screen {
     private void handleMenuItem(String item) {
         assert minecraft != null;
 
-        if (openMenu==0) {
-            if (item.equals("Exit"))       { minecraft.setScreen(new ConfirmExitScreen(this)); return; }
-            if (item.equals("About CAVE")) { minecraft.setScreen(new AboutScreen(this));       return; }
-        }
-
         if (openMenu == 6) {
             switch (item) {
                 case "Reflectivity" -> radarMode = RadarMode.REFLECTIVITY;
@@ -284,13 +303,6 @@ public class CaveUI extends Screen {
             warnGen.toggleOpen();
             return;
         }
-
-        if (openMenu==1) {
-            minecraft.setScreen(item.equals("Exit") ? new ConfirmExitScreen(this) : new ComingSoonScreen(this));
-            return;
-        }
-
-        minecraft.setScreen(new ComingSoonScreen(this));
     }
 
     @Override
@@ -351,7 +363,4 @@ public class CaveUI extends Screen {
 
         return true;
     }
-
-    @Override
-    public boolean isPauseScreen() { return false; }
 }
