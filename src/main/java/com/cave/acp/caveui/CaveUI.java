@@ -1,12 +1,9 @@
 package com.cave.acp.caveui;
 
-import com.cave.acp.network.CustomWarning;
-import com.cave.acp.network.IssueWarningPacket;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import com.weatherflux.client.radar.RadarMode;
 import com.weatherflux.config.WeatherConfig;
@@ -141,15 +138,19 @@ public class CaveUI extends Screen {
         int x = (int) Math.round(lx);
         int y = (int) Math.round(ly);
 
+        // Black outer border
         g.fill(x - 3, y - 4, x + 4, y + 5, 0xFF000000);
         g.fill(x - 4, y - 3, x + 5, y + 4, 0xFF000000);
 
+        // White outer ring
         g.fill(x - 2, y - 3, x + 3, y + 4, 0xFFFFFFFF);
         g.fill(x - 3, y - 2, x + 4, y + 3, 0xFFFFFFFF);
 
+        // Light blue core
         g.fill(x - 1, y - 2, x + 2, y + 3, 0xFF50B4FF);
         g.fill(x - 2, y - 1, x + 3, y + 2, 0xFF50B4FF);
 
+        // White center pixel
         g.fill(x, y, x + 1, y + 1, 0xFFFFFFFF);
     }
 
@@ -363,4 +364,7 @@ public class CaveUI extends Screen {
 
         return true;
     }
+
+    @Override
+    public boolean isPauseScreen() { return false; }
 }

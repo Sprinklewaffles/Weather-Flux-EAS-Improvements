@@ -53,26 +53,26 @@ public class WarnGen {
     private int     scrollOffset  = 0;
     private int     maxScroll     = 0;
 
-    private int selectedProduct = 1;
-    private int selectedTrackType = 0;
-    private int selectedEditMode = 2;
-    private Set<Integer> selectedThreats = new HashSet<>();
-    private boolean tornadoTag = false;
-    private int EitherObserved = 0;
-    private boolean additionalReports = false;
-    private int selectedLocations = 1;
-    private int torselectedCTAs = 2;
-    private int selectedCTAs = 1;
-    private int torselectedSpecialCTAs = 0;
-    private int selectedSpecialCTAs = 0;
-    private int selectedMiscCTAs = 0;
-    private boolean reportToLaw = false;
-    private int selectedBasis = 1;
-    private int selectedWind = 0;
-    private int selectedHail = 0;
-    private int selectedTorType = 1;
-    private boolean hazardTornado = false;
-    private boolean hazardDamage = false;
+    public int selectedProduct = 1;
+    public int selectedTrackType = 0;
+    public int selectedEditMode = 2;
+    public Set<Integer> selectedThreats = new HashSet<>();
+    public boolean tornadoTag = false;
+    public int EitherObserved = 0;
+    public boolean additionalReports = false;
+    public int selectedLocations = 1;
+    public int torselectedCTAs = 2;
+    public int selectedCTAs = 1;
+    public int torselectedSpecialCTAs = 0;
+    public int selectedSpecialCTAs = 0;
+    public int selectedMiscCTAs = 0;
+    public boolean reportToLaw = false;
+    public int selectedBasis = 1;
+    public int selectedWind = 0;
+    public int selectedHail = 0;
+    public int selectedTorType = 1;
+    public boolean hazardTornado = false;
+    public boolean hazardDamage = false;
     private int     phase      = 0;
     private double  freeDotX, freeDotY;
     private double  dotAX, dotAY;
@@ -96,7 +96,7 @@ public class WarnGen {
     private int     dispActiveDotNumber = 1;
 
     private int     draggingDotIdx = -1;
-    private int warningDurationMinutes = 1;
+    public int warningDurationMinutes = 1;
     private boolean durationDropdownOpen = false;
 
     private long    placedGameTime  = -1L;
@@ -125,6 +125,8 @@ public class WarnGen {
     int mapAreaY = 0, mapWidth = 0, mapHeight = 0;
 
     private java.util.Map<String, int[]> checkboxPositions = new java.util.HashMap<>();
+
+    private WarningTextGenerator textGenerator = new WarningTextGenerator(this);
 
     private long getCurrentGameTime() {
         Minecraft mc = Minecraft.getInstance();
@@ -950,6 +952,10 @@ public class WarnGen {
                             selectedMiscCTAs = Integer.parseInt(id.substring(5));
                             return true;
                         }
+                        if (id.equals("create_text")) {
+                            openWarningTextScreen();
+                            return true;
+                        }
                         if (id.equals("report_law")) { reportToLaw = !reportToLaw; return true; }
                         if (id.equals("warned_visible")) { warnedAreaVisible = !warnedAreaVisible; return true; }
                         if (id.equals("reset_tracking")) { resetState(); return true; }
@@ -1285,6 +1291,10 @@ public class WarnGen {
         g.fill(x + 1, y + 1, x + 7, y + 7, PANEL_BG);
         if (checked) g.drawString(font, "\u2713", x + 1, y, TEXT_GRAY, false);
         g.drawString(font, label, x + 11, y, TEXT_GRAY, false);
+    }
+
+    private void openWarningTextScreen() {
+        textGenerator.openWarningTextScreen();
     }
 
     private int fh(Font font){return font.lineHeight;}
