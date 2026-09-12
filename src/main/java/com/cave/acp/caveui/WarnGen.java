@@ -205,6 +205,18 @@ public class WarnGen {
         return radarPanY + ((sy - mapAreaY - mapHeight/2.0) / radarZoom);
     }
 
+    public double[] getPolygonXs() {
+        return polyXs;
+    }
+
+    public double[] getPolygonYs() {
+        return polyYs;
+    }
+
+    public int getPolygonVertexCount() {
+        return polyVertexCount;
+    }
+
     public boolean hasStatus() { return phase > 0 || open; }
 
     public void toggleOpen() {
@@ -268,6 +280,7 @@ public class WarnGen {
         CaveUI.lastMouseY = mouseY;
         if (open)        renderPanel(g, font, mouseX, mouseY, sw, sh);
         if (hasStatus()) renderBottomStatus(g, font, sw, sh);
+        renderWarningTextScreen(g, mouseX, mouseY);
     }
 
     private void renderDot(GuiGraphics g, Font font) {
@@ -1295,6 +1308,40 @@ public class WarnGen {
 
     private void openWarningTextScreen() {
         textGenerator.openWarningTextScreen();
+    }
+
+    public boolean warningTextMouseClicked(double mouseX, double mouseY, int button) {
+        if (textGenerator != null) {
+            return textGenerator.warningTextMouseClicked(mouseX, mouseY, button);
+        }
+        return false;
+    }
+
+    public boolean warningTextMouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (textGenerator != null) {
+            return textGenerator.warningTextMouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        }
+        return false;
+    }
+
+    public boolean warningTextMouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (textGenerator != null) {
+            return textGenerator.warningTextMouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        return false;
+    }
+
+    public boolean warningTextMouseReleased(double mouseX, double mouseY, int button) {
+        if (textGenerator != null) {
+            return textGenerator.warningTextMouseReleased(mouseX, mouseY, button);
+        }
+        return false;
+    }
+
+    public void renderWarningTextScreen(GuiGraphics g, int mouseX, int mouseY) {
+        if (textGenerator != null) {
+            textGenerator.renderWarningTextScreen(g, mouseX, mouseY);
+        }
     }
 
     private int fh(Font font){return font.lineHeight;}

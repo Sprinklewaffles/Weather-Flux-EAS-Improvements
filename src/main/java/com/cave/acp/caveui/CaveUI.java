@@ -132,6 +132,7 @@ public class CaveUI extends Screen {
         g.disableScissor();
 
         warnGen.renderUIElements(g, this.font, mouseX, mouseY, this.width, this.height);
+        warnGen.renderWarningTextScreen(g, mouseX, mouseY);
     }
 
     private void drawLaptopMarker(GuiGraphics g, double lx, double ly) {
@@ -260,6 +261,8 @@ public class CaveUI extends Screen {
         if (warnGen.mouseClicked(this.font, mouseX, mouseY, worldX, worldY, button, this.width, this.height))
             return true;
 
+        if (warnGen.warningTextMouseClicked(mouseX, mouseY, button)) return true;
+
         double mmx = toMenuSX(mouseX), mmy = toMenuSY(mouseY);
         int bh = menuBarH();
 
@@ -311,6 +314,8 @@ public class CaveUI extends Screen {
         double worldX = warnGen.screenToWorldX(mouseX);
         double worldY = warnGen.screenToWorldY(mouseY);
 
+        if (warnGen.warningTextMouseDragged(mouseX, mouseY, button, deltaX, deltaY)) return true;
+
         if (warnGen.mouseDraggedPanel(mouseX, mouseY, this.width, this.height)) return true;
 
         if (warnGen.mouseDragged(this.font, mouseX, mouseY, this.width, this.height)) {
@@ -335,6 +340,7 @@ public class CaveUI extends Screen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         warnGen.mouseReleased();
+        warnGen.warningTextMouseReleased(mouseX, mouseY, button);
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
@@ -343,6 +349,8 @@ public class CaveUI extends Screen {
         int mapY = mapAreaY();
         int mapH = this.height - mapY;
         int mapW = this.width;
+
+        if (warnGen.warningTextMouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
 
         if (mouseY < mapY || mouseY > this.height) {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);

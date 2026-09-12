@@ -7,6 +7,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
 
 public class WarningTextGenerator {
 
@@ -363,15 +365,54 @@ public class WarningTextGenerator {
         };
     }
 
+    private WarningTextScreen warningTextScreen;
+
+    public String insertPlayerName(String warningText, String playerName) {
+        return warningText.replace("!**NAME/INITIALS**!", playerName);
+    }
+
     public void openWarningTextScreen() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc != null) {
-            Screen currentScreen = mc.screen;
-            if (currentScreen != null) {
-                mc.setScreen(new WarningTextScreen(this, currentScreen));
-            } else {
-                mc.setScreen(new WarningTextScreen(this, null));
+        if (mc != null && mc.font != null) {
+            if (warningTextScreen == null || !warningTextScreen.isOpen()) {
+                warningTextScreen = new WarningTextScreen(this, mc.font, mc.getWindow().getWidth(), mc.getWindow().getHeight());
             }
         }
     }
+
+    public void renderWarningTextScreen(GuiGraphics g, int mouseX, int mouseY) {
+        if (warningTextScreen != null && warningTextScreen.isOpen()) {
+            warningTextScreen.render(g, mouseX, mouseY);
+        }
+    }
+
+    public boolean warningTextMouseClicked(double mouseX, double mouseY, int button) {
+        if (warningTextScreen != null && warningTextScreen.isOpen()) {
+            return warningTextScreen.mouseClicked(mouseX, mouseY, button);
+        }
+        return false;
+    }
+
+    public boolean warningTextMouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (warningTextScreen != null && warningTextScreen.isOpen()) {
+            return warningTextScreen.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+        }
+        return false;
+    }
+
+    public boolean warningTextMouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (warningTextScreen != null && warningTextScreen.isOpen()) {
+            return warningTextScreen.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        return false;
+    }
+
+    public boolean warningTextMouseReleased(double mouseX, double mouseY, int button) {
+        if (warningTextScreen != null && warningTextScreen.isOpen()) {
+            return warningTextScreen.mouseReleased(mouseX, mouseY, button);
+        }
+        return false;
+    }
+
+
 }

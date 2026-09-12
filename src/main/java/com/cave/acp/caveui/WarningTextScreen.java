@@ -1,17 +1,22 @@
 package com.cave.acp.caveui;
 
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.Font;
-import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.NotNull;
 
-public class WarningTextScreen extends Screen {
+public class WarningTextScreen {
 
     private final WarningTextGenerator generator;
-    private final Screen parentScreen;
+    private final Font font;
     private String warningText;
     private int scrollOffset = 0;
+    private boolean open = true;
+    private int screenWidth;
+    private int screenHeight;
+
+    private WarningIssuanceHelper issuanceHelper;
+
+    private boolean showingConfirmation = false;
+    private int confirmPanelX, confirmPanelY, confirmPanelW, confirmPanelH;
 
     private static final float PANEL_SCALE = 0.75f;
     private static final int TEXT_NORMAL = 0xFF000000;
@@ -39,20 +44,18 @@ public class WarningTextScreen extends Screen {
     private int btnCopyX, btnCopyY, btnCopyW, btnCopyH;
     private int btnIssueX, btnIssueY, btnIssueW, btnIssueH;
 
-    public WarningTextScreen(WarningTextGenerator generator, Screen parentScreen) {
-        super(Component.literal("Warning Text"));
+    public WarningTextScreen(WarningTextGenerator generator, Font font, int screenWidth, int screenHeight) {
         this.generator = generator;
-        this.parentScreen = parentScreen;
-        this.warningText = generator.generateWarningText();
+        this.font = font;
+        this.screenWidth = screenWidth;
+        this.screenHeight = screenHeight;
+        this.issuanceHelper = new WarningIssuanceHelper(generator.getWarnGen());
+
+        String baseText = generator.generateWarningText();
+        this.warningText = generator.insertPlayerName(baseText, issuanceHelper.getPlayerName());
     }
 
-    @Override
-    protected void init() {
-        super.init();
-    }
-
-    @Override
-    public void render(@NotNull GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    public void render(GuiGraphics g, int mouseX, int mouseY) {
         g.pose().pushPose();
         g.pose().scale(PANEL_SCALE, PANEL_SCALE, 1f);
 
@@ -102,11 +105,18 @@ public class WarningTextScreen extends Screen {
         flatBtn(g, this.font, ox + CONTENT_X, btnY, this.font.width("Copy Text") + 8, 12, "Copy Text", "copy_text");
         flatBtn(g, this.font, ox + panelW - this.font.width("Issue") - 12, btnY, this.font.width("Issue") + 8, 12, "Issue", "issue_text");
 
+        if (showingConfirmation) {
+            g.pose().pushPose();
+            g.pose().scale(PANEL_SCALE, PANEL_SCALE, 1f);
+            renderConfirmationDialog(g);
+            g.pose().popPose();
+        }
+
         g.pose().popPose();
 
         if (mouseX >= cbX * PANEL_SCALE + panelX && mouseX < (cbX + 10) * PANEL_SCALE + panelX &&
                 mouseY >= cbY * PANEL_SCALE + panelY && mouseY < (cbY + 10) * PANEL_SCALE + panelY) {
-            this.onClose();
+            this.open = false;
         }
     }
 
@@ -123,7 +133,6 @@ public class WarningTextScreen extends Screen {
         return font.lineHeight;
     }
 
-    @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         double panelLX = (mouseX - panelX) / PANEL_SCALE;
         double panelLY = (mouseY - panelY) / PANEL_SCALE;
@@ -139,9 +148,7 @@ public class WarningTextScreen extends Screen {
 
         if (mouseX >= cbX * PANEL_SCALE && mouseX < (cbX + 10) * PANEL_SCALE &&
                 mouseY >= cbY * PANEL_SCALE && mouseY < (cbY + 10) * PANEL_SCALE) {
-            if (parentScreen != null) {
-                this.minecraft.setScreen(parentScreen);
-            }
+            this.open = false;
             return true;
         }
 
@@ -174,13 +181,14 @@ public class WarningTextScreen extends Screen {
 
         if (panelLX >= panelW - this.font.width("Issue") - 12 && panelLX < panelW - 4 &&
                 panelLY >= panelH - 16 && panelLY < panelH - 4) {
+            System.out.println("[Issue Button] Clicked!");
+            showConfirmationDialog();
             return true;
         }
 
         return false;
     }
 
-    @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (resizingPanel) {
             double panelLX = (mouseX - panelX) / PANEL_SCALE;
@@ -198,15 +206,14 @@ public class WarningTextScreen extends Screen {
         if (draggingPanel) {
             panelX = (int)(mouseX - dragOffX);
             panelY = (int)(mouseY - dragOffY);
-            panelX = Math.max(0, Math.min((int)(this.width - panelW * PANEL_SCALE), panelX));
-            panelY = Math.max(0, Math.min((int)(this.height - panelH * PANEL_SCALE), panelY));
+            panelX = Math.max(0, Math.min((int)(screenWidth - panelW * PANEL_SCALE), panelX));
+            panelY = Math.max(0, Math.min((int)(screenHeight - panelH * PANEL_SCALE), panelY));
             return true;
         }
 
         return false;
     }
 
-    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int contentLeft = (int)(panelX + CONTENT_X * PANEL_SCALE);
         int contentTop = (int)(panelY + TITLE_H * PANEL_SCALE);
@@ -225,28 +232,75 @@ public class WarningTextScreen extends Screen {
         return true;
     }
 
-    @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         draggingPanel = false;
         resizingPanel = false;
         return false;
     }
 
+    public boolean isOpen() {
+        return open;
+    }
+
+    public void close() {
+        this.open = false;
+    }
+
     private void copyToClipboard() {
-        if (this.minecraft != null && this.minecraft.keyboardHandler != null) {
-            this.minecraft.keyboardHandler.setClipboard(warningText);
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc != null && mc.keyboardHandler != null) {
+            mc.keyboardHandler.setClipboard(warningText);
         }
     }
 
-    @Override
-    public void onClose() {
-        if (parentScreen != null) {
-            this.minecraft.setScreen(parentScreen);
-        }
+    private void showConfirmationDialog() {
+        System.out.println("[showConfirmationDialog] Called!");
+        showingConfirmation = true;
+        confirmPanelW = 400;
+        confirmPanelH = 200;
+        confirmPanelX = (screenWidth - (int)(confirmPanelW * PANEL_SCALE)) / 2;
+        confirmPanelY = (screenHeight - (int)(confirmPanelH * PANEL_SCALE)) / 2;
+        System.out.println("[showConfirmationDialog] Dialog position: " + confirmPanelX + ", " + confirmPanelY);
     }
 
-    @Override
-    public boolean isPauseScreen() {
-        return false;
+    private void renderConfirmationDialog(GuiGraphics g) {
+        System.out.println("[renderConfirmationDialog] RENDERING! showingConfirmation: " + showingConfirmation);
+        if (!showingConfirmation) {
+            System.out.println("[renderConfirmationDialog] showingConfirmation is false, returning");
+            return;
+        }
+
+        System.out.println("[renderConfirmationDialog] Drawing at " + confirmPanelX + ", " + confirmPanelY);
+
+        int ox = (int)(confirmPanelX / PANEL_SCALE);
+        int oy = (int)(confirmPanelY / PANEL_SCALE);
+
+        g.fill(ox + 2, oy + 2, ox + confirmPanelW + 2, oy + confirmPanelH + 2, 0x55000000);
+        g.fill(ox, oy, ox + confirmPanelW, oy + confirmPanelH, PANEL_BG);
+        g.fill(ox, oy, ox + confirmPanelW, oy + 1, PANEL_BDR);
+        g.fill(ox, oy, ox + 1, oy + confirmPanelH, PANEL_BDR);
+        g.fill(ox + confirmPanelW - 1, oy, ox + confirmPanelW, oy + confirmPanelH, PANEL_BDR);
+        g.fill(ox, oy + confirmPanelH - 1, ox + confirmPanelW, oy + confirmPanelH, PANEL_BDR);
+
+        g.fill(ox + 1, oy + 1, ox + confirmPanelW - 1, oy + TITLE_H, PANEL_TITLE);
+        g.drawString(font, "Confirm Warning Issuance", ox + 5, oy + (TITLE_H - fh(font)) / 2, WHITE, false);
+
+        int textY = oy + TITLE_H + 10;
+        g.drawString(font, "Issue warning to all players?", ox + 10, textY, TEXT_NORMAL, false);
+        g.drawString(font, "Issued by: " + issuanceHelper.getPlayerName(), ox + 10, textY + fh(font) + 5, TEXT_GRAY, false);
+
+        int btnY = oy + confirmPanelH - 20;
+        int btnW = 60;
+        int btnH = 12;
+        int btnSpacing = 10;
+        int totalBtnW = (btnW * 2) + btnSpacing;
+        int startX = ox + (confirmPanelW - totalBtnW) / 2;
+
+        flatBtn(g, font, startX, btnY, btnW, btnH, "Issue", "confirm_issue");
+        flatBtn(g, font, startX + btnW + btnSpacing, btnY, btnW, btnH, "Cancel", "cancel_issue");
+    }
+
+    public void setOpen(boolean open) {
+        this.open = open;
     }
 }
