@@ -1,12 +1,5 @@
 {
   "itemGroup.acp": "AWIPS CAVE Plugin",
   "block.awipscaveplugin.awips_cave_laptop": "AWIPS CAVE Laptop",
-
-  "examplemod.configuration.title": "Example Mod Configs",
-  "examplemod.configuration.section.examplemod.common.toml": "Example Mod Configs",
-  "examplemod.configuration.section.examplemod.common.toml.title": "Example Mod Configs",
-  "examplemod.configuration.items": "Item List",
-  "examplemod.configuration.logDirtBlock": "Log Dirt Block",
-  "examplemod.configuration.magicNumberIntroduction": "Magic Number Text",
-  "examplemod.configuration.magicNumber": "Magic Number"
+  "item.awipscaveplugin.awips_cave_laptop": "AWIPS CAVE Laptop"
 }
