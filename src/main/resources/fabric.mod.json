@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "awipscaveplugin",
+  "version": "${version}",
+  "name": "AWIPS CAVE Plugin",
+  "description": "A mod that adds an AWIPS CAVE computer to Minecraft.",
+  "authors": ["Sprinkle_Waffles", "DignansOut"],
+  "license": "All Rights Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.cave.acp.AwipsCavePlugin"],
+    "client": ["com.cave.acp.ExampleModClient"]
+  },
+  "mixins": ["awipscaveplugin.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*",
+    "weatherflux": ">=2.0.0-alpha.4"
+  }
+}

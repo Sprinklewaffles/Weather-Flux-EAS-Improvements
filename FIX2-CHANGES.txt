@@ -1,0 +1,9 @@
+AWIPS CAVE Fabric 1.21.11 - fix2
+
+Changes:
+- Enabled Loom splitEnvironmentSourceSets().
+- Registered main and client source sets under the awipscaveplugin mod.
+- Moved GUI classes (com.cave.acp.caveui.*), client command, client initializer, and WeatherFlux radar mixin into src/client/java.
+- Corrected AwipsCavePlugin.id() return type from stale ResourceLocation to Identifier.
+
+This addresses the missing net.minecraft.client.* and Fabric client command API errors by compiling those files against the client source set.

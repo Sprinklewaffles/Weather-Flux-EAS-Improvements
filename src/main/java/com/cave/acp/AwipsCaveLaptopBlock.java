@@ -1,38 +1,39 @@
 package com.cave.acp;
 
+import com.cave.acp.network.CaveNetwork;
 import com.mojang.serialization.MapCodec;
+
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerPlayer;
+
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.BlockPlaceContext;
+
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
-import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+
 import net.minecraft.world.phys.BlockHitResult;
-import com.cave.acp.network.CaveNetwork;
-import net.minecraft.server.level.ServerPlayer;
 
 public class AwipsCaveLaptopBlock extends Block {
 
     public static final MapCodec<AwipsCaveLaptopBlock> CODEC =
             simpleCodec(AwipsCaveLaptopBlock::new);
 
-    public static final DirectionProperty FACING =
+    public static final EnumProperty<Direction> FACING =
             BlockStateProperties.HORIZONTAL_FACING;
 
     public AwipsCaveLaptopBlock(BlockBehaviour.Properties properties) {
         super(properties);
 
-        this.registerDefaultState(
-                this.stateDefinition.any()
-                        .setValue(FACING, Direction.NORTH)
+        registerDefaultState(
+                stateDefinition.any().setValue(FACING, Direction.NORTH)
         );
     }
 
@@ -43,11 +44,10 @@ public class AwipsCaveLaptopBlock extends Block {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
-        return this.defaultBlockState()
-                .setValue(
-                        FACING,
-                        context.getHorizontalDirection().getOpposite()
-                );
+        return defaultBlockState().setValue(
+                FACING,
+                context.getHorizontalDirection().getOpposite()
+        );
     }
 
     @Override

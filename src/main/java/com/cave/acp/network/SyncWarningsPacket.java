@@ -3,14 +3,14 @@ package com.cave.acp.network;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public record SyncWarningsPacket(List<CustomWarning> warnings) implements CustomPacketPayload {
 
-    public static final Type<SyncWarningsPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("cave", "sync_warnings"));
+    public static final Type<SyncWarningsPacket> TYPE = new Type<>(Identifier.fromNamespaceAndPath("awipscaveplugin", "sync_warnings"));
 
     public static final StreamCodec<FriendlyByteBuf, SyncWarningsPacket> CODEC = StreamCodec.of(
             (buf, packet) -> {
