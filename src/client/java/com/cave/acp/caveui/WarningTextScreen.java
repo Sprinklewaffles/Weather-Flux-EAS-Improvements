@@ -77,23 +77,21 @@ public class WarningTextScreen {
         g.fill(cbX, cbY, cbX + 10, cbY + 10, 0xFFCC2020);
         g.drawString(this.font, "\u00D7", cbX + 2, cbY + 1, WHITE, false);
 
-        int contentLeft = (int)(panelX + CONTENT_X * PANEL_SCALE);
-        int contentTop = (int)(panelY + TITLE_H * PANEL_SCALE);
-        int contentW = (int)(panelW * PANEL_SCALE - 20);
-        int contentH = (int)((panelH - TITLE_H - 30) * PANEL_SCALE);
-        int contentRight = contentLeft + contentW;
-        int contentBottom = contentTop + contentH;
+        int contentLeft = ox + CONTENT_X;
+        int contentTop = oy + TITLE_H;
+        int contentRight = ox + panelW - 10;
+        int contentBottom = oy + panelH - 20;
 
         g.enableScissor(contentLeft, contentTop, contentRight, contentBottom);
         g.pose().pushMatrix();
         g.pose().translate(0, -scrollOffset);
 
-        int ty = (int)(contentTop / PANEL_SCALE) + 2;
+        int ty = contentTop + 2;
         String[] lines = warningText.split("\n");
 
         for (String line : lines) {
-            if (ty * PANEL_SCALE + fh(this.font) > contentTop && ty * PANEL_SCALE < contentBottom / PANEL_SCALE) {
-                g.drawString(this.font, line, (int)(contentLeft / PANEL_SCALE) + 2, ty, TEXT_NORMAL, false);
+            if (ty + fh(this.font) > contentTop && ty < contentBottom) {
+                g.drawString(this.font, line, contentLeft + 2, ty, TEXT_NORMAL, false);
             }
             ty += fh(this.font);
         }
@@ -106,10 +104,7 @@ public class WarningTextScreen {
         flatBtn(g, this.font, ox + panelW - this.font.width("Issue") - 12, btnY, this.font.width("Issue") + 8, 12, "Issue", "issue_text");
 
         if (showingConfirmation) {
-            g.pose().pushMatrix();
-            g.pose().scale(PANEL_SCALE, PANEL_SCALE);
             renderConfirmationDialog(g);
-            g.pose().popMatrix();
         }
 
         g.pose().popMatrix();
@@ -136,6 +131,36 @@ public class WarningTextScreen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         double panelLX = (mouseX - panelX) / PANEL_SCALE;
         double panelLY = (mouseY - panelY) / PANEL_SCALE;
+
+        if (showingConfirmation) {
+            double confirmLX = (mouseX / PANEL_SCALE) - confirmPanelX;
+            double confirmLY = (mouseY / PANEL_SCALE) - confirmPanelY;
+
+            System.out.println("[Confirmation Dialog] Click at confirmLX: " + confirmLX + ", confirmLY: " + confirmLY);
+            System.out.println("[Button Check] Y range: " + (confirmPanelH - 20) + "-" + (confirmPanelH - 8) + ", X range: 135-195");
+
+            if (confirmLX >= 0 && confirmLX < confirmPanelW && confirmLY >= 0 && confirmLY < confirmPanelH) {
+                int btnY = confirmPanelH - 20;
+                int btnW = 60;
+                int btnH = 12;
+                int btnSpacing = 10;
+                int totalBtnW = (btnW * 2) + btnSpacing;
+                int startX = (confirmPanelW - totalBtnW) / 2;
+
+                if (confirmLX >= startX && confirmLX < startX + btnW && confirmLY >= btnY && confirmLY < btnY + btnH) {
+                    System.out.println("[Confirmation Dialog] ISSUE BUTTON CLICKED!");
+                    issueWarning();
+                    return true;
+                }
+                if (confirmLX >= startX + btnW + btnSpacing && confirmLX < startX + btnW + btnSpacing + btnW &&
+                        confirmLY >= btnY && confirmLY < btnY + btnH) {
+                    System.out.println("[Confirmation Dialog] CANCEL BUTTON CLICKED!");
+                    showingConfirmation = false;
+                    return true;
+                }
+                return true;
+            }
+        }
 
         if (panelLX < 0 || panelLX >= panelW || panelLY < 0 || panelLY >= panelH) {
             return false;
@@ -254,26 +279,19 @@ public class WarningTextScreen {
     }
 
     private void showConfirmationDialog() {
-        System.out.println("[showConfirmationDialog] Called!");
         showingConfirmation = true;
         confirmPanelW = 400;
         confirmPanelH = 200;
-        confirmPanelX = (screenWidth - (int)(confirmPanelW * PANEL_SCALE)) / 2;
-        confirmPanelY = (screenHeight - (int)(confirmPanelH * PANEL_SCALE)) / 2;
-        System.out.println("[showConfirmationDialog] Dialog position: " + confirmPanelX + ", " + confirmPanelY);
+
+        confirmPanelX = (int) (((screenWidth / PANEL_SCALE) - confirmPanelW) / 2);
+        confirmPanelY = (int) (((screenHeight / PANEL_SCALE) - confirmPanelH) / 2);
     }
 
     private void renderConfirmationDialog(GuiGraphics g) {
-        System.out.println("[renderConfirmationDialog] RENDERING! showingConfirmation: " + showingConfirmation);
-        if (!showingConfirmation) {
-            System.out.println("[renderConfirmationDialog] showingConfirmation is false, returning");
-            return;
-        }
-
         System.out.println("[renderConfirmationDialog] Drawing at " + confirmPanelX + ", " + confirmPanelY);
 
-        int ox = (int)(confirmPanelX / PANEL_SCALE);
-        int oy = (int)(confirmPanelY / PANEL_SCALE);
+        int ox = confirmPanelX;
+        int oy = confirmPanelY;
 
         g.fill(ox + 2, oy + 2, ox + confirmPanelW + 2, oy + confirmPanelH + 2, 0x55000000);
         g.fill(ox, oy, ox + confirmPanelW, oy + confirmPanelH, PANEL_BG);
@@ -298,6 +316,17 @@ public class WarningTextScreen {
 
         flatBtn(g, font, startX, btnY, btnW, btnH, "Issue", "confirm_issue");
         flatBtn(g, font, startX + btnW + btnSpacing, btnY, btnW, btnH, "Cancel", "cancel_issue");
+    }
+
+    private void issueWarning() {
+        boolean success = issuanceHelper.issueWarning(warningText);
+        if (success) {
+            showingConfirmation = false;
+            this.open = false;
+            System.out.println("[WarnGen] Issuance complete - window closing");
+        } else {
+            System.out.println("[WarnGen] Issuance failed");
+        }
     }
 
     public void setOpen(boolean open) {

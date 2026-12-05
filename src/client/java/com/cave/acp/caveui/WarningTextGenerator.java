@@ -375,7 +375,12 @@ public class WarningTextGenerator {
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.font != null) {
             if (warningTextScreen == null || !warningTextScreen.isOpen()) {
-                warningTextScreen = new WarningTextScreen(this, mc.font, mc.getWindow().getWidth(), mc.getWindow().getHeight());
+                warningTextScreen = new WarningTextScreen(
+                        this,
+                        mc.font,
+                        mc.getWindow().getGuiScaledWidth(),
+                        mc.getWindow().getGuiScaledHeight()
+                );
             }
         }
     }

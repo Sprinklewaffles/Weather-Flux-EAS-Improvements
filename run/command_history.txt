@@ -26,3 +26,5 @@
 /cave loadui
 /time set day
 /cave loadui
+/weatherflux supercell natural wet
+/weatherflux tornado 100 45 1 true 1721.43 -26.26

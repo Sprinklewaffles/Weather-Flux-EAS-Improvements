@@ -173,8 +173,8 @@ public class WarnGen {
         panelY   = topOffset + 4;
         mapAreaY = topOffset;
 
-        panelW = (int) Math.max(400, (screenWidth * 0.3) / PANEL_SCALE);
-        panelH = (int) Math.max(500, (screenHeight * 0.6) / PANEL_SCALE);
+        panelW = (int) Math.max(350, (screenWidth * 0.32) / PANEL_SCALE);
+        panelH = (int) Math.max(420, (screenHeight * 0.65) / PANEL_SCALE);
     }
 
     public void setRadarTransform(double panX, double panY, double zoom, int mapW, int mapH, int mapY, long lastScan) {
@@ -273,6 +273,39 @@ public class WarnGen {
         if (phase >= 2) renderVector(g);
     }
 
+    public void resetAndClose() {
+        polyVertexCount = 0;
+
+        phase = 0;
+
+        dispVelX = 0;
+        dispVelY = 0;
+
+        selectedProduct = 1;
+        selectedTrackType = 0;
+        selectedEditMode = 2;
+        selectedThreats.clear();
+        tornadoTag = false;
+        EitherObserved = 0;
+        additionalReports = false;
+        selectedLocations = 1;
+        torselectedCTAs = 2;
+        selectedCTAs = 1;
+        torselectedSpecialCTAs = 0;
+        selectedSpecialCTAs = 0;
+        selectedMiscCTAs = 0;
+        reportToLaw = false;
+        selectedBasis = 1;
+        selectedWind = 0;
+        selectedHail = 0;
+        selectedTorType = 1;
+        hazardTornado = false;
+        hazardDamage = false;
+        warningDurationMinutes = 1;
+
+        this.open = false;
+    }
+
     public void renderUIElements(GuiGraphics g, Font font, int mouseX, int mouseY, int sw, int sh) {
         CaveUI.lastMouseX = mouseX;
         CaveUI.lastMouseY = mouseY;
@@ -287,7 +320,6 @@ public class WarnGen {
         int ix = (int) worldToScreenX(worldX);
         int iy = (int) worldToScreenY(worldY);
         int r = 3;
-        int BLACK = 0xFF000000;
 
         g.fill(ix - r, iy - r - 1, ix + r, iy + r + 1, BLACK);
         g.fill(ix - r - 1, iy - r, ix + r + 1, iy + r, BLACK);
@@ -329,7 +361,6 @@ public class WarnGen {
 
             g.drawString(font, lbl, tx, ty, WHITE, false);
         }
-
     }
 
     private void drawOutlinedLine(GuiGraphics g, int x0, int y0, int x1, int y1) {
@@ -477,18 +508,16 @@ public class WarnGen {
         int cbX=ox+panelW-13,cbY=oy+2;
         g.fill(cbX,cbY,cbX+10,cbY+10,0xFFCC2020); g.drawString(font,"\u00D7",cbX+2,cbY+1,WHITE,false);
 
-        int contentLeft = (int)(panelX + CONTENT_X * PANEL_SCALE);
-        int contentTop = (int)(panelY + TITLE_H * PANEL_SCALE);
-        int contentW = (int)(panelW * PANEL_SCALE - 20);
-        int contentH = (int)((panelH - TITLE_H - 20) * PANEL_SCALE);
-        int contentRight = contentLeft + contentW;
-        int contentBottom = contentTop + contentH;
+        int contentLeft = ox + CONTENT_X;
+        int contentTop = oy + TITLE_H;
+        int contentRight = ox + panelW - 10; // leaves 10 logical px on the right for the scrollbar
+        int contentBottom = oy + panelH - 20;
 
         g.enableScissor(contentLeft, contentTop, contentRight, contentBottom);
         g.pose().pushMatrix();
         g.pose().translate(0, -scrollOffset);
 
-        int cy = (int)(contentTop / PANEL_SCALE) + 4;
+        int cy = contentTop + 4;
 
         cy = renderTopToolsSection(g, font, ox, cy, panelW);
         cy = renderInstructionsSection(g, font, ox, cy, panelW);
@@ -824,9 +853,9 @@ public class WarnGen {
 
     private void renderBottomStatus(GuiGraphics g, Font font, int sw, int sh) {
         g.pose().pushMatrix();
-        g.pose().scale(PANEL_SCALE,PANEL_SCALE);
-        String s="Warngen";
-        g.drawString(font,s,(int)((sw-4)/PANEL_SCALE)-font.width(s),(int)((sh-fh(font)-2)/PANEL_SCALE),WHITE,false);
+        g.pose().scale(PANEL_SCALE, PANEL_SCALE);
+        String s = "Warngen";
+        g.drawString(font, s, (int)((sw - 4) / PANEL_SCALE) - font.width(s), (int)((sh - fh(font) - 2) / PANEL_SCALE), WHITE, false);
         g.pose().popMatrix();
     }
 

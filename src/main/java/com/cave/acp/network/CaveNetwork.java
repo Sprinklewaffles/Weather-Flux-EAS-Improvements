@@ -21,6 +21,7 @@ public final class CaveNetwork {
 
     public static void registerCommon() {
         PayloadTypeRegistry.playS2C().register(OpenCaveUI.TYPE, OpenCaveUI.CODEC);
+        PayloadTypeRegistry.playS2C().register(SyncWarningsPacket.TYPE, SyncWarningsPacket.CODEC);
     }
 
     public static void openCaveUI(ServerPlayer player) {

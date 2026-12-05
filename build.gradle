@@ -35,7 +35,7 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
     // WeatherFlux
-    modImplementation files('libs/weatherflux-2.0.0-alpha-4.jar')
+    modImplementation files('libs/weatherflux-2.0.0-alpha.5.jar')
 
     // NightConfig dependencies required by WeatherFlux
     modImplementation include("com.electronwill.night-config:core:3.8.3")
@@ -50,12 +50,12 @@ processResources {
 }
 
 java {
-    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
     withSourcesJar()
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 21
+    options.release = 25
     options.encoding = 'UTF-8'
 }
 
