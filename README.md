@@ -1,6 +1,6 @@
 # AWIPS CAVE Plugin
 
-A Minecraft mod adding an AWIPS CAVE style UI to the game.
+A Minecraft mod adding AWIPS CAVE style UI to the game.
 
 <img src="images/wg.png" width="760" alt="">
 
