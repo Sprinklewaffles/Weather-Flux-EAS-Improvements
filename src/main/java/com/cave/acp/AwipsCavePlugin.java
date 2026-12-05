@@ -1,6 +1,6 @@
 package com.cave.acp;
 
-import com.cave.acp.network.ModNetworking;
+import com.cave.acp.network.CaveNetwork;
 import com.mojang.logging.LogUtils;
 
 import net.fabricmc.api.ModInitializer;
@@ -77,7 +77,7 @@ public final class AwipsCavePlugin implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        ModNetworking.registerCommon();
+        CaveNetwork.registerCommon();
 
         ServerLifecycleEvents.SERVER_STARTED.register(server ->
                 LOGGER.info("AWIPS CAVE Plugin loaded on Fabric"));
