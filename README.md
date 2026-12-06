@@ -1,8 +1,8 @@
-# AWIPS CAVE Plugin
+# Weather Flux EAS Improvements
 
-A Minecraft mod adding AWIPS CAVE style UI to the game.
+A Minecraft mod adding improvements of Weather Flux's EAS System to the game.
 
-<img src="images/wg.png" width="760" alt="">
+![WarnGen Image](https://cdn.modrinth.com/data/cached_images/e9c5a704912a47cf2eac49f46b7f78d308122800.png)
 
 ## Features
 
