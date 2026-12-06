@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "awipscaveplugin",
   "version": "${version}",
-  "name": "AWIPS CAVE Plugin",
-  "description": "A mod that adds an AWIPS CAVE computer to Minecraft.",
+  "name": "Weather Flux EAS Improvements",
+  "description": "A mod that improves Weather Flux's EAS system",
   "authors": ["Sprinkle_Waffles", "DignansOut"],
   "license": "All Rights Reserved",
   "environment": "*",
@@ -19,6 +19,6 @@
     "minecraft": "~1.21.11",
     "java": ">=21",
     "fabric-api": "*",
-    "weatherflux": ">=2.0.0-alpha.4"
+    "weatherflux": ">=2.0.0-alpha.5"
   }
 }
