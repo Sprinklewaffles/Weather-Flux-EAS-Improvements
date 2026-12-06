@@ -3,6 +3,7 @@ package com.cave.acp.caveui;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 public class IssuedWarning {
 
@@ -11,21 +12,34 @@ public class IssuedWarning {
     private double[] polygonYs;
     private String issuedBy;
     private long issuedTime;
+    private long expiresTime;
     private String warningId;
     private int productType;
+    private int wfAlertCode;
     private int warningColor;
     private boolean isEditable;
 
     public IssuedWarning(String warningText, double[] polygonXs, double[] polygonYs,
                          String issuedBy, int productType) {
+        this(warningText, polygonXs, polyYsOrEmpty(polygonYs), issuedBy, productType, 1, productType >= 10 ? 5 : 2);
+    }
+
+    private static double[] polyYsOrEmpty(double[] ys) {
+        return ys != null ? ys : new double[0];
+    }
+
+    public IssuedWarning(String warningText, double[] polygonXs, double[] polygonYs,
+                         String issuedBy, int productType, int wfAlertCode, int durationMinutes) {
         this.warningText = warningText;
-        this.polygonXs = polygonXs;
-        this.polygonYs = polygonYs;
+        this.polygonXs = polygonXs != null ? polygonXs.clone() : new double[0];
+        this.polygonYs = polygonYs != null ? polygonYs.clone() : new double[0];
         this.issuedBy = issuedBy;
         this.productType = productType;
+        this.wfAlertCode = wfAlertCode;
         this.issuedTime = System.currentTimeMillis();
+        this.expiresTime = this.issuedTime + Math.max(1, durationMinutes) * 60_000L;
         this.warningId = generateWarningId(issuedBy);
-        this.warningColor = getColorForProduct(productType);
+        this.warningColor = getColorForProduct(productType, wfAlertCode, warningText);
         this.isEditable = false;
     }
 
@@ -37,9 +51,9 @@ public class IssuedWarning {
         int hour = zdt.getHour();
         int minute = zdt.getMinute();
 
-        char firstChar = username.length() > 0 && Character.isLetter(username.charAt(0))
+        char firstChar = username != null && !username.isEmpty() && Character.isLetter(username.charAt(0))
                 ? Character.toUpperCase(username.charAt(0))
-                : (username.length() > 0 ? username.charAt(0) : 'X');
+                : (username != null && !username.isEmpty() ? username.charAt(0) : 'X');
 
         String hourStr = String.format("%02d", hour);
         String minStr = String.format("%02d", minute);
@@ -47,14 +61,28 @@ public class IssuedWarning {
         return String.format("%c%s%s01", firstChar, hourStr, minStr);
     }
 
-    private int getColorForProduct(int productType) {
+    private int getColorForProduct(int productType, int wfAlertCode, String text) {
+        String upper = text != null ? text.toUpperCase(Locale.ROOT) : "";
         return switch (productType) {
-            case 0 -> 0xFFFF0000;
-            case 1 -> 0xFFFF6600;
-            case 2 -> 0xFFFFFF00;
-            case 3 -> 0xFF0066FF;
-            default -> 0xFF666666;
+            case 0 -> wfAlertCode == 3 ? 0xFFFF00FF : 0xFFFF0000;
+            case 1 -> upper.contains("THUNDERSTORM DAMAGE THREAT...DESTRUCTIVE")
+                    ? 0xFFFF4500
+                    : 0xFFFFB703;
+            case 2 -> 0xFFFFFF66;
+            case 3 -> 0xFF00CC44;
+            case 10 -> 0xFFFF3366;
+            case 11 -> 0xFFDB7093;
+            case 12 -> 0xFF2E8B57;
+            default -> 0xFF00B4D8;
         };
+    }
+
+    public boolean isExpired() {
+        return System.currentTimeMillis() >= expiresTime;
+    }
+
+    public boolean isWatch() {
+        return productType >= 10;
     }
 
     public String getWarningText() { return warningText; }
@@ -67,8 +95,10 @@ public class IssuedWarning {
 
     public String getIssuedBy() { return issuedBy; }
     public long getIssuedTime() { return issuedTime; }
+    public long getExpiresTime() { return expiresTime; }
     public String getWarningId() { return warningId; }
     public int getProductType() { return productType; }
+    public int getWfAlertCode() { return wfAlertCode; }
     public int getWarningColor() { return warningColor; }
     public boolean isEditable() { return isEditable; }
     public void setEditable(boolean editable) { this.isEditable = editable; }

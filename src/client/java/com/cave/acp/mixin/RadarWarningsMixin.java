@@ -1,0 +1,253 @@
+package com.cave.acp.mixin;
+
+import com.cave.acp.BroadcasterAwipsClientNetwork;
+import com.cave.acp.WorldCanvasData;
+import com.cave.acp.caveui.IssuedWarning;
+import com.cave.acp.caveui.IssuedWarningsManager;
+import com.cave.acp.caveui.WorldMapTerrainCache;
+import com.weatherflux.client.radar.RadarWarnings;
+import com.weatherflux.network.SquallSnapshot;
+import com.weatherflux.network.TornadoSnapshot;
+import com.weatherflux.network.WeatherCellSnapshot;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+
+@Mixin(value = RadarWarnings.class, remap = false)
+public abstract class RadarWarningsMixin {
+
+    @Shadow
+    private static long lastCompute;
+
+    @Unique
+    private static int acp$lastManualSignature = 0;
+
+    @Inject(
+            method = "get(Ljava/util/List;Ljava/util/List;Ljava/util/List;FJ)Ljava/util/List;",
+            at = @At("HEAD"),
+            remap = false
+    )
+    private static void acp$invalidateCacheOnManualChange(
+            List<WeatherCellSnapshot> cells,
+            List<TornadoSnapshot> tornadoes,
+            List<SquallSnapshot> squalls,
+            float windDir,
+            long gameTime,
+            CallbackInfoReturnable<List<RadarWarnings.WarnPoly>> cir
+    ) {
+        List<IssuedWarning> active = IssuedWarningsManager.getInstance().getActiveWarnings();
+        int sig = active.size();
+        for (IssuedWarning w : active) {
+            sig = 31 * sig + System.identityHashCode(w);
+        }
+        sig = 31 * sig + BroadcasterAwipsClientNetwork.getSuppressedCountyIds().hashCode();
+        if (sig != acp$lastManualSignature) {
+            acp$lastManualSignature = sig;
+            lastCompute = Long.MIN_VALUE;
+        }
+    }
+
+    @Inject(
+            method = "get(Ljava/util/List;Ljava/util/List;Ljava/util/List;FJ)Ljava/util/List;",
+            at = @At("RETURN"),
+            cancellable = true,
+            remap = false
+    )
+    private static void acp$appendManualCaveWarnings(
+            List<WeatherCellSnapshot> cells,
+            List<TornadoSnapshot> tornadoes,
+            List<SquallSnapshot> squalls,
+            float windDir,
+            long gameTime,
+            CallbackInfoReturnable<List<RadarWarnings.WarnPoly>> cir
+    ) {
+        List<RadarWarnings.WarnPoly> base = cir.getReturnValue();
+        List<RadarWarnings.WarnPoly> combined = new ArrayList<>();
+
+        Set<String> suppressedCounties = BroadcasterAwipsClientNetwork.getSuppressedCountyIds();
+        if (base != null) {
+            for (RadarWarnings.WarnPoly wp : base) {
+                if (!suppressedCounties.isEmpty() && isAutoPolyInSuppressedJurisdiction(wp, suppressedCounties)) {
+                    continue;
+                }
+                combined.add(wp);
+            }
+        }
+
+        List<IssuedWarning> active = IssuedWarningsManager.getInstance().getActiveWarnings();
+        for (IssuedWarning w : active) {
+            double[] xs = w.getPolygonXs();
+            double[] zs = w.getPolygonYs();
+            if (xs == null || zs == null) continue;
+            int total = Math.min(xs.length, zs.length);
+            if (total < 3) continue;
+
+            int color = w.getWarningColor();
+            boolean isWatch = w.isWatch();
+
+            int segStart = 0;
+            while (segStart < total) {
+                int segEnd = segStart;
+                while (segEnd < total && !Double.isNaN(xs[segEnd]) && !Double.isNaN(zs[segEnd])) {
+                    segEnd++;
+                }
+                int n = segEnd - segStart;
+                if (n >= 3) {
+                    if (isWatch) {
+                        addTranslucentWatchFill(combined, xs, zs, segStart, n, color);
+                    }
+
+                    if (n == 4 && !isWatch) {
+                        combined.add(new RadarWarnings.WarnPoly(
+                                new double[]{xs[segStart], xs[segStart + 1], xs[segStart + 2], xs[segStart + 3]},
+                                new double[]{zs[segStart], zs[segStart + 1], zs[segStart + 2], zs[segStart + 3]},
+                                color
+                        ));
+                    } else {
+                        for (int i = 0; i < n; i++) {
+                            int next = (i + 1) % n;
+                            double x0 = xs[segStart + i];
+                            double z0 = zs[segStart + i];
+                            double x1 = xs[segStart + next];
+                            double z1 = zs[segStart + next];
+
+                            if (isWatch) {
+                                addDashedEdge(combined, x0, z0, x1, z1, color);
+                            } else {
+                                combined.add(new RadarWarnings.WarnPoly(
+                                        new double[]{x0, x1, x1, x0},
+                                        new double[]{z0, z1, z1, z0},
+                                        color
+                                ));
+                            }
+                        }
+                    }
+                }
+                segStart = segEnd + 1;
+            }
+        }
+
+        cir.setReturnValue(combined);
+    }
+
+    @Unique
+    private static boolean isAutoPolyInSuppressedJurisdiction(RadarWarnings.WarnPoly wp, Set<String> suppressedCounties) {
+        if (wp == null || wp.xs() == null || wp.zs() == null || wp.xs().length == 0) return false;
+        double sumX = 0.0;
+        double sumZ = 0.0;
+        int count = 0;
+        for (int i = 0; i < Math.min(wp.xs().length, wp.zs().length); i++) {
+            double x = wp.xs()[i];
+            double z = wp.zs()[i];
+            if (Double.isNaN(x) || Double.isNaN(z)) continue;
+            sumX += x;
+            sumZ += z;
+            count++;
+        }
+        if (count == 0) return false;
+        double cx = sumX / count;
+        double cz = sumZ / count;
+
+        for (WorldCanvasData.County county : WorldMapTerrainCache.getClientCounties()) {
+            if (!suppressedCounties.contains(county.id) || county.vertices.size() < 3) continue;
+            if (pointInCountyVerts(cx, cz, county.vertices)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Unique
+    private static boolean pointInCountyVerts(double px, double pz, List<WorldCanvasData.Vertex> verts) {
+        boolean inside = false;
+        int n = verts.size();
+        for (int i = 0, j = n - 1; i < n; j = i++) {
+            double xi = verts.get(i).x(), zi = verts.get(i).z();
+            double xj = verts.get(j).x(), zj = verts.get(j).z();
+            if (((zi > pz) != (zj > pz)) && (px < (xj - xi) * (pz - zi) / (zj - zi) + xi)) {
+                inside = !inside;
+            }
+        }
+        return inside;
+    }
+
+    @Unique
+    private static void addTranslucentWatchFill(List<RadarWarnings.WarnPoly> out,
+                                                double[] xs, double[] zs, int offset, int n, int baseColor) {
+        double minZ = Double.POSITIVE_INFINITY;
+        double maxZ = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < n; i++) {
+            double z = zs[offset + i];
+            if (z < minZ) minZ = z;
+            if (z > maxZ) maxZ = z;
+        }
+        double spanZ = maxZ - minZ;
+        if (spanZ < 4.0) return;
+
+        int fillArgb = (baseColor & 0x00FFFFFF) | 0x26000000;
+        double stepZ = Math.max(12.0, spanZ / 48.0);
+        List<Double> nodes = new ArrayList<>(16);
+
+        for (double scanZ = minZ + stepZ * 0.5; scanZ < maxZ; scanZ += stepZ) {
+            nodes.clear();
+            int j = n - 1;
+            for (int i = 0; i < n; i++) {
+                double zi = zs[offset + i];
+                double zj = zs[offset + j];
+                if ((zi < scanZ && zj >= scanZ) || (zj < scanZ && zi >= scanZ)) {
+                    double xi = xs[offset + i];
+                    double xj = xs[offset + j];
+                    nodes.add(xi + (scanZ - zi) / (zj - zi) * (xj - xi));
+                }
+                j = i;
+            }
+            Collections.sort(nodes);
+            for (int i = 0; i + 1 < nodes.size(); i += 2) {
+                double x0 = nodes.get(i);
+                double x1 = nodes.get(i + 1);
+                if (x1 - x0 > 1.0) {
+                    out.add(new RadarWarnings.WarnPoly(
+                            new double[]{x0, x1, x1, x0},
+                            new double[]{scanZ, scanZ, scanZ, scanZ},
+                            fillArgb
+                    ));
+                }
+            }
+        }
+    }
+
+    @Unique
+    private static void addDashedEdge(List<RadarWarnings.WarnPoly> out,
+                                      double x0, double z0, double x1, double z1, int color) {
+        double dx = x1 - x0;
+        double dz = z1 - z0;
+        double len = Math.hypot(dx, dz);
+        if (len < 1.0) return;
+
+        double dashWorld = 48.0;
+        double gapWorld = 32.0;
+        double step = dashWorld + gapWorld;
+
+        for (double d = 0.0; d < len; d += step) {
+            double t0 = d / len;
+            double t1 = Math.min(len, d + dashWorld) / len;
+            double sx0 = x0 + dx * t0;
+            double sz0 = z0 + dz * t0;
+            double sx1 = x0 + dx * t1;
+            double sz1 = z0 + dz * t1;
+            out.add(new RadarWarnings.WarnPoly(
+                    new double[]{sx0, sx1, sx1, sx0},
+                    new double[]{sz0, sz1, sz1, sz0},
+                    color
+            ));
+        }
+    }
+}

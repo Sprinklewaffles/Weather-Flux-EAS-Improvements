@@ -9,7 +9,9 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -20,6 +22,8 @@ public final class BroadcasterAwipsClientNetwork {
     private static BlockPos activeLaptopPos = null;
     private static String boundJurisName = "";
     private static List<String> boundCountyIds = List.of();
+    private static int localPermissionMode = BroadcasterAwipsData.MODE_VIEW;
+    private static Set<String> suppressedCountyIds = Set.of();
 
     public static void registerClient() {
         ClientPlayNetworking.registerGlobalReceiver(BroadcastIssuedWarningPayload.TYPE, (payload, context) -> {
@@ -29,11 +33,22 @@ public final class BroadcasterAwipsClientNetwork {
                         payload.polyXs(),
                         payload.polyYs(),
                         payload.issuedBy(),
-                        payload.productType()
+                        payload.productType(),
+                        payload.wfAlertCode(),
+                        payload.durationMinutes()
                 );
-                IssuedWarningsManager.getInstance().issueWarning(warning);
+                IssuedWarningsManager.getInstance().issueWarning(warning, payload.warningId());
             });
         });
+
+        ClientPlayNetworking.registerGlobalReceiver(
+                com.cave.acp.network.BroadcasterAwipsNetwork.BroadcastCancelledWarningPayload.TYPE,
+                (payload, context) -> {
+                    context.client().execute(() -> {
+                        IssuedWarningsManager.getInstance().removeByServerOrLocalId(payload.warningId());
+                    });
+                }
+        );
     }
 
     public static void setListener(Consumer<SyncBroadcasterAwipsPayload> syncListener) {
@@ -66,6 +81,23 @@ public final class BroadcasterAwipsClientNetwork {
         return boundCountyIds;
     }
 
+    public static int getLocalPermissionMode() {
+        return localPermissionMode;
+    }
+
+    public static Set<String> getSuppressedCountyIds() {
+        return suppressedCountyIds;
+    }
+
+    public static boolean isSpcMode() {
+        return localPermissionMode == BroadcasterAwipsData.MODE_SPC;
+    }
+
+    public static boolean canIssueAnyProduct() {
+        return localPermissionMode == BroadcasterAwipsData.MODE_WARN
+                || localPermissionMode == BroadcasterAwipsData.MODE_SPC;
+    }
+
     public static boolean isLaptopInJurisdiction() {
         if (boundBroadcasterPos == null || boundBroadcasterPos.equals(BlockPos.ZERO)) {
             return false;
@@ -89,27 +121,48 @@ public final class BroadcasterAwipsClientNetwork {
     }
 
     public static void applySync(SyncBroadcasterAwipsPayload payload) {
-        if (payload.pos() != null && !payload.pos().equals(BlockPos.ZERO)) {
-            boundBroadcasterPos = payload.pos().immutable();
+        if (payload.suppressedCountyIds() != null) {
+            suppressedCountyIds = Set.copyOf(new LinkedHashSet<>(payload.suppressedCountyIds()));
         }
-        boundJurisName = payload.jurisName() != null ? payload.jurisName() : "";
-        boundCountyIds = payload.selectedCountyIds() != null ? List.copyOf(payload.selectedCountyIds()) : List.of();
 
         Minecraft mc = Minecraft.getInstance();
+        boolean playerStillBound = false;
+        BlockPos foundLaptopPos = null;
+        int foundPermissionMode = BroadcasterAwipsData.MODE_VIEW;
+
         if (mc != null && mc.player != null && payload.terminals() != null) {
             UUID myUuid = mc.player.getUUID();
             for (BroadcasterAwipsData.BoundTerminal t : payload.terminals()) {
-                if (myUuid.equals(t.playerUuid()) && t.laptopPos() != null) {
-                    activeLaptopPos = t.laptopPos().immutable();
+                if (myUuid.equals(t.playerUuid())) {
+                    playerStillBound = true;
+                    foundLaptopPos = t.laptopPos();
+                    foundPermissionMode = t.permissionMode();
                     break;
                 }
             }
         }
 
-        WorldMapTerrainCache.applyBroadcasterJurisdiction(
-                payload.jurisName(),
-                payload.selectedCountyIds()
-        );
+        if (playerStillBound) {
+            if (payload.pos() != null && !payload.pos().equals(BlockPos.ZERO)) {
+                boundBroadcasterPos = payload.pos().immutable();
+            }
+            activeLaptopPos = (foundLaptopPos != null) ? foundLaptopPos.immutable() : null;
+            boundJurisName = payload.jurisName() != null ? payload.jurisName() : "";
+            boundCountyIds = payload.selectedCountyIds() != null ? List.copyOf(payload.selectedCountyIds()) : List.of();
+            localPermissionMode = foundPermissionMode;
+
+            WorldMapTerrainCache.applyBroadcasterJurisdiction(
+                    payload.jurisName(),
+                    payload.selectedCountyIds()
+            );
+        } else if (payload.pos() != null && payload.pos().equals(boundBroadcasterPos)) {
+            boundBroadcasterPos = BlockPos.ZERO;
+            activeLaptopPos = null;
+            boundJurisName = "";
+            boundCountyIds = List.of();
+            localPermissionMode = BroadcasterAwipsData.MODE_VIEW;
+        }
+
         if (listener != null) {
             listener.accept(payload);
         }

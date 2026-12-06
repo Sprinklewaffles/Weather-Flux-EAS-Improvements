@@ -1,11 +1,14 @@
 package com.cave.acp;
 
+import com.cave.acp.network.BroadcasterAwipsNetwork;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.weatherflux.block.EasBroadcasterBlockEntity;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -13,6 +16,7 @@ import net.minecraft.world.item.component.CustomData;
 
 import java.io.Reader;
 import java.io.Writer;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -25,38 +29,75 @@ import java.util.UUID;
 
 public final class BroadcasterAwipsData {
 
+    public static final int MODE_VIEW = 0;
+    public static final int MODE_WARN = 1;
+    public static final int MODE_SPC = 2;
+
+    public static final int AUTO_WARN_ON = 0;
+    public static final int AUTO_WARN_OFF_WHEN_OWNER = 1;
+    public static final int AUTO_WARN_OFF = 2;
+
+    public static final double SPC_WFO_PROXIMITY_BLOCKS = 48.0;
+
     public record BoundTerminal(
             UUID playerUuid,
             String playerName,
             BlockPos laptopPos,
-            boolean canIssueWarnings,
+            int permissionMode,
             boolean receiveLiveRadar
-    ) {}
+    ) {
+        public boolean canIssueWarnings() {
+            return permissionMode == MODE_WARN;
+        }
+
+        public boolean canIssueWatches() {
+            return permissionMode == MODE_SPC;
+        }
+
+        public String modeLabel(boolean isSpcBroadcaster) {
+            if (isSpcBroadcaster) {
+                return permissionMode == MODE_SPC ? "SPC" : "View";
+            }
+            return permissionMode == MODE_WARN ? "Warn" : "View";
+        }
+    }
 
     public static final class BroadcasterConfig {
+        public boolean spcMode = false;
         public String jurisName = "Local NWS Office";
         public final Set<String> selectedCountyIds = new LinkedHashSet<>();
-        public boolean autoWarnGen = true;
+        public int autoWarnGenMode = AUTO_WARN_ON;
         public final List<BoundTerminal> terminals = new ArrayList<>();
+    }
+
+    public enum SpcToggleResult {
+        ENABLED,
+        DISABLED,
+        FAILED_ALREADY_EXISTS,
+        FAILED_NO_NEARBY_WFO
     }
 
     private static final class PersistedTerminal {
         String playerUuid;
         String playerName;
         Integer laptopX, laptopY, laptopZ;
+        Integer permissionMode;
         boolean canIssueWarnings;
         boolean receiveLiveRadar;
     }
 
     private static final class PersistedConfig {
         int x, y, z;
+        boolean spcMode;
         String jurisName;
         List<String> selectedCountyIds;
-        boolean autoWarnGen;
+        Integer autoWarnGenMode;
+        Boolean autoWarnGen;
         List<PersistedTerminal> terminals;
     }
 
     private static final class PersistedRoot {
+        List<String> spcRoleUuids = new ArrayList<>();
         List<PersistedConfig> configs = new ArrayList<>();
     }
 
@@ -66,25 +107,79 @@ public final class BroadcasterAwipsData {
             .resolve("awipscaveplugin_broadcasters.json");
 
     private static final Map<BlockPos, BroadcasterConfig> CONFIGS = new HashMap<>();
+    private static final Set<UUID> SPC_ROLE_PLAYERS = new LinkedHashSet<>();
     private static boolean loaded = false;
+
+    public static int clampAutoWarnMode(int mode) {
+        if (mode < AUTO_WARN_ON || mode > AUTO_WARN_OFF) {
+            return AUTO_WARN_ON;
+        }
+        return mode;
+    }
+
+    public static String getAutoWarnModeLabel(int mode) {
+        return switch (clampAutoWarnMode(mode)) {
+            case AUTO_WARN_OFF_WHEN_OWNER -> "Auto-WarnGen: OFF (Bound)";
+            case AUTO_WARN_OFF -> "Auto-WarnGen: OFF";
+            default -> "Auto-WarnGen: ON";
+        };
+    }
+
+    private static void setBroadcasterEntityName(ServerLevel level, BlockPos pos, String newName) {
+        if (level == null || pos == null || newName == null) return;
+        if ((Object) level.getBlockEntity(pos) instanceof EasBroadcasterBlockEntity be) {
+            try {
+                Field nameField = EasBroadcasterBlockEntity.class.getDeclaredField("name");
+                nameField.setAccessible(true);
+                nameField.set(be, newName);
+                be.setChanged();
+                level.sendBlockUpdated(pos, be.getBlockState(), be.getBlockState(), 3);
+            } catch (Exception e) {
+                AwipsCavePlugin.LOGGER.debug("Could not update EasBroadcasterBlockEntity name via reflection", e);
+            }
+        }
+    }
 
     public static synchronized void ensureLoaded() {
         if (loaded) return;
         loaded = true;
         CONFIGS.clear();
+        SPC_ROLE_PLAYERS.clear();
         if (!Files.exists(SAVE_PATH)) return;
 
         try (Reader reader = Files.newBufferedReader(SAVE_PATH)) {
             PersistedRoot root = GSON.fromJson(reader, PersistedRoot.class);
-            if (root == null || root.configs == null) return;
+            if (root == null) return;
+            if (root.spcRoleUuids != null) {
+                for (String rawUuid : root.spcRoleUuids) {
+                    try {
+                        SPC_ROLE_PLAYERS.add(UUID.fromString(rawUuid));
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            if (root.configs == null) return;
+            boolean alreadyHasSpc = false;
             for (PersistedConfig pc : root.configs) {
                 BlockPos pos = new BlockPos(pc.x, pc.y, pc.z);
                 BroadcasterConfig cfg = new BroadcasterConfig();
+                if (pc.spcMode && !alreadyHasSpc) {
+                    cfg.spcMode = true;
+                    alreadyHasSpc = true;
+                } else {
+                    cfg.spcMode = false;
+                }
                 cfg.jurisName = (pc.jurisName == null || pc.jurisName.isBlank()) ? "Local NWS Office" : pc.jurisName;
                 if (pc.selectedCountyIds != null) {
                     cfg.selectedCountyIds.addAll(pc.selectedCountyIds);
                 }
-                cfg.autoWarnGen = pc.autoWarnGen;
+                if (pc.autoWarnGenMode != null) {
+                    cfg.autoWarnGenMode = clampAutoWarnMode(pc.autoWarnGenMode);
+                } else if (pc.autoWarnGen != null) {
+                    cfg.autoWarnGenMode = pc.autoWarnGen ? AUTO_WARN_ON : AUTO_WARN_OFF;
+                } else {
+                    cfg.autoWarnGenMode = AUTO_WARN_ON;
+                }
                 if (pc.terminals != null) {
                     for (PersistedTerminal pt : pc.terminals) {
                         try {
@@ -92,11 +187,18 @@ public final class BroadcasterAwipsData {
                             BlockPos lapPos = (pt.laptopX != null && pt.laptopY != null && pt.laptopZ != null)
                                     ? new BlockPos(pt.laptopX, pt.laptopY, pt.laptopZ)
                                     : null;
+                            int defaultActiveMode = cfg.spcMode ? MODE_SPC : MODE_WARN;
+                            int mode;
+                            if (pt.permissionMode != null) {
+                                mode = (pt.permissionMode == MODE_VIEW) ? MODE_VIEW : defaultActiveMode;
+                            } else {
+                                mode = pt.canIssueWarnings ? defaultActiveMode : MODE_VIEW;
+                            }
                             cfg.terminals.add(new BoundTerminal(
                                     uuid,
                                     pt.playerName != null ? pt.playerName : "Player",
                                     lapPos,
-                                    pt.canIssueWarnings,
+                                    mode,
                                     pt.receiveLiveRadar
                             ));
                         } catch (Exception ignored) {
@@ -114,6 +216,9 @@ public final class BroadcasterAwipsData {
         try {
             Files.createDirectories(SAVE_PATH.getParent());
             PersistedRoot root = new PersistedRoot();
+            for (UUID uuid : SPC_ROLE_PLAYERS) {
+                root.spcRoleUuids.add(uuid.toString());
+            }
             for (Map.Entry<BlockPos, BroadcasterConfig> entry : CONFIGS.entrySet()) {
                 BlockPos pos = entry.getKey();
                 BroadcasterConfig cfg = entry.getValue();
@@ -121,9 +226,11 @@ public final class BroadcasterAwipsData {
                 pc.x = pos.getX();
                 pc.y = pos.getY();
                 pc.z = pos.getZ();
+                pc.spcMode = cfg.spcMode;
                 pc.jurisName = cfg.jurisName;
                 pc.selectedCountyIds = new ArrayList<>(cfg.selectedCountyIds);
-                pc.autoWarnGen = cfg.autoWarnGen;
+                pc.autoWarnGenMode = cfg.autoWarnGenMode;
+                pc.autoWarnGen = (cfg.autoWarnGenMode == AUTO_WARN_ON);
                 pc.terminals = new ArrayList<>();
                 for (BoundTerminal t : cfg.terminals) {
                     PersistedTerminal pt = new PersistedTerminal();
@@ -134,7 +241,8 @@ public final class BroadcasterAwipsData {
                         pt.laptopY = t.laptopPos().getY();
                         pt.laptopZ = t.laptopPos().getZ();
                     }
-                    pt.canIssueWarnings = t.canIssueWarnings();
+                    pt.permissionMode = t.permissionMode();
+                    pt.canIssueWarnings = t.permissionMode() != MODE_VIEW;
                     pt.receiveLiveRadar = t.receiveLiveRadar();
                     pc.terminals.add(pt);
                 }
@@ -148,30 +256,270 @@ public final class BroadcasterAwipsData {
         }
     }
 
+    public static synchronized boolean isBroadcasterAutoWarnSuppressed(MinecraftServer server, BroadcasterConfig cfg) {
+        if (cfg == null) return false;
+        int mode = clampAutoWarnMode(cfg.autoWarnGenMode);
+        if (mode == AUTO_WARN_OFF) {
+            return true;
+        }
+        if (mode == AUTO_WARN_OFF_WHEN_OWNER) {
+            if (server == null || cfg.terminals == null || cfg.terminals.isEmpty()) {
+                return false;
+            }
+            for (BoundTerminal t : cfg.terminals) {
+                if (t.playerUuid() != null && server.getPlayerList().getPlayer(t.playerUuid()) != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public static synchronized Set<String> getSuppressedCountyIds(MinecraftServer server) {
+        ensureLoaded();
+        Set<String> suppressed = new LinkedHashSet<>();
+        for (BroadcasterConfig cfg : CONFIGS.values()) {
+            if (cfg.spcMode || cfg.selectedCountyIds.isEmpty()) continue;
+            if (isBroadcasterAutoWarnSuppressed(server, cfg)) {
+                suppressed.addAll(cfg.selectedCountyIds);
+            }
+        }
+        return suppressed;
+    }
+
+    public static synchronized boolean hasSpcRole(UUID playerUuid) {
+        ensureLoaded();
+        return playerUuid != null && SPC_ROLE_PLAYERS.contains(playerUuid);
+    }
+
+    public static synchronized boolean grantSpcRole(UUID playerUuid) {
+        ensureLoaded();
+        if (playerUuid == null) return false;
+        boolean added = SPC_ROLE_PLAYERS.add(playerUuid);
+        if (added) {
+            save();
+        }
+        return added;
+    }
+
+    public static synchronized boolean revokeSpcRole(UUID playerUuid) {
+        ensureLoaded();
+        if (playerUuid == null) return false;
+        boolean removed = SPC_ROLE_PLAYERS.remove(playerUuid);
+        if (removed) {
+            save();
+        }
+        return removed;
+    }
+
+    public static synchronized List<UUID> getSpcRolePlayersSnapshot() {
+        ensureLoaded();
+        return new ArrayList<>(SPC_ROLE_PLAYERS);
+    }
+
     public static synchronized BroadcasterConfig getOrCreate(BlockPos pos) {
         ensureLoaded();
         return CONFIGS.computeIfAbsent(pos.immutable(), k -> new BroadcasterConfig());
     }
 
+    public static synchronized BlockPos findActiveSpcBroadcasterPos() {
+        ensureLoaded();
+        for (Map.Entry<BlockPos, BroadcasterConfig> entry : CONFIGS.entrySet()) {
+            if (entry.getValue().spcMode) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    public static synchronized BlockPos findNearbyWfoBroadcaster(BlockPos origin, double maxDistance) {
+        ensureLoaded();
+        if (origin == null) return null;
+        double maxDistSq = maxDistance * maxDistance;
+        BlockPos bestPos = null;
+        double bestDistSq = Double.POSITIVE_INFINITY;
+
+        for (Map.Entry<BlockPos, BroadcasterConfig> entry : CONFIGS.entrySet()) {
+            BlockPos pos = entry.getKey();
+            if (pos.equals(origin)) continue;
+            if (entry.getValue().spcMode) continue;
+            double dSq = pos.distSqr(origin);
+            if (dSq <= maxDistSq && dSq < bestDistSq) {
+                bestDistSq = dSq;
+                bestPos = pos;
+            }
+        }
+        return bestPos;
+    }
+
+    public static synchronized List<BlockPos> findBroadcastersWithin(BlockPos origin, double maxDistance) {
+        ensureLoaded();
+        List<BlockPos> result = new ArrayList<>();
+        if (origin == null) return result;
+        double maxDistSq = maxDistance * maxDistance;
+        for (BlockPos pos : CONFIGS.keySet()) {
+            if (!pos.equals(origin) && pos.distSqr(origin) <= maxDistSq) {
+                result.add(pos);
+            }
+        }
+        return result;
+    }
+
+    public static synchronized String getEffectiveBroadcasterName(BlockPos pos) {
+        ensureLoaded();
+        if (pos == null || pos.equals(BlockPos.ZERO)) return "";
+        BroadcasterConfig cfg = CONFIGS.get(pos);
+        if (cfg == null) return "Local NWS Office";
+        if (cfg.spcMode) {
+            BlockPos nearbyWfo = findNearbyWfoBroadcaster(pos, SPC_WFO_PROXIMITY_BLOCKS);
+            if (nearbyWfo != null) {
+                BroadcasterConfig wfoCfg = CONFIGS.get(nearbyWfo);
+                if (wfoCfg != null && wfoCfg.jurisName != null && !wfoCfg.jurisName.isBlank()) {
+                    return wfoCfg.jurisName;
+                }
+            }
+        }
+        return cfg.jurisName;
+    }
+
+    public static synchronized void syncSpcNameWithNearbyWfo(ServerLevel level, BlockPos wfoOrSpcPos) {
+        ensureLoaded();
+        BlockPos spcPos = findActiveSpcBroadcasterPos();
+        if (spcPos == null) return;
+        BroadcasterConfig spcCfg = CONFIGS.get(spcPos);
+        if (spcCfg == null) return;
+
+        BlockPos nearbyWfo = findNearbyWfoBroadcaster(spcPos, SPC_WFO_PROXIMITY_BLOCKS);
+        if (nearbyWfo != null) {
+            BroadcasterConfig wfoCfg = CONFIGS.get(nearbyWfo);
+            if (wfoCfg != null && wfoCfg.jurisName != null && !wfoCfg.jurisName.isBlank()) {
+                spcCfg.jurisName = wfoCfg.jurisName;
+                save();
+                setBroadcasterEntityName(level, spcPos, "SPC (" + wfoCfg.jurisName + ")");
+            }
+        }
+    }
+
+    public static synchronized void onBroadcasterRemoved(ServerLevel level, BlockPos removedPos) {
+        ensureLoaded();
+        if (removedPos == null) return;
+        BroadcasterConfig removedCfg = CONFIGS.remove(removedPos);
+        boolean changed = (removedCfg != null);
+
+        BlockPos activeSpc = findActiveSpcBroadcasterPos();
+        if (activeSpc != null && findNearbyWfoBroadcaster(activeSpc, SPC_WFO_PROXIMITY_BLOCKS) == null) {
+            BroadcasterConfig spcCfg = CONFIGS.get(activeSpc);
+            if (spcCfg != null && spcCfg.spcMode) {
+                spcCfg.spcMode = false;
+                normalizeTerminalModes(spcCfg);
+                setBroadcasterEntityName(level, activeSpc, spcCfg.jurisName);
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            save();
+        }
+    }
+
+    private static void normalizeTerminalModes(BroadcasterConfig cfg) {
+        int activeMode = cfg.spcMode ? MODE_SPC : MODE_WARN;
+        for (int i = 0; i < cfg.terminals.size(); i++) {
+            BoundTerminal t = cfg.terminals.get(i);
+            int normalizedMode = (t.permissionMode() == MODE_VIEW) ? MODE_VIEW : activeMode;
+            cfg.terminals.set(i, new BoundTerminal(
+                    t.playerUuid(),
+                    t.playerName(),
+                    t.laptopPos(),
+                    normalizedMode,
+                    t.receiveLiveRadar()
+            ));
+        }
+    }
+
     public static synchronized void updateJurisSettings(
+            ServerLevel level,
             BlockPos pos,
             String jurisName,
             List<String> countyIds,
-            boolean autoWarnGen
+            int autoWarnGenMode
     ) {
         BroadcasterConfig cfg = getOrCreate(pos);
-        cfg.jurisName = (jurisName == null || jurisName.isBlank()) ? "Local NWS Office" : jurisName.trim();
+        String cleanName = (jurisName == null || jurisName.isBlank()) ? "Local NWS Office" : jurisName.trim();
+        if (cfg.spcMode) {
+            BlockPos nearbyWfo = findNearbyWfoBroadcaster(pos, SPC_WFO_PROXIMITY_BLOCKS);
+            if (nearbyWfo != null) {
+                cleanName = getEffectiveBroadcasterName(pos);
+            }
+        }
+        cfg.jurisName = cleanName;
         cfg.selectedCountyIds.clear();
         if (countyIds != null) {
             cfg.selectedCountyIds.addAll(countyIds);
         }
-        cfg.autoWarnGen = autoWarnGen;
+        cfg.autoWarnGenMode = clampAutoWarnMode(autoWarnGenMode);
+
+        if (!cfg.spcMode) {
+            syncSpcNameWithNearbyWfo(level, pos);
+        }
         save();
     }
 
+    public static synchronized SpcToggleResult toggleBroadcasterSpcMode(ServerLevel level, BlockPos pos) {
+        BroadcasterConfig cfg = getOrCreate(pos);
+        if (cfg.spcMode) {
+            cfg.spcMode = false;
+            normalizeTerminalModes(cfg);
+            setBroadcasterEntityName(level, pos, cfg.jurisName);
+            save();
+            return SpcToggleResult.DISABLED;
+        }
+
+        BlockPos existingSpc = findActiveSpcBroadcasterPos();
+        if (existingSpc != null && !existingSpc.equals(pos)) {
+            return SpcToggleResult.FAILED_ALREADY_EXISTS;
+        }
+
+        BlockPos nearbyWfo = findNearbyWfoBroadcaster(pos, SPC_WFO_PROXIMITY_BLOCKS);
+        if (nearbyWfo == null) {
+            return SpcToggleResult.FAILED_NO_NEARBY_WFO;
+        }
+
+        BroadcasterConfig wfoCfg = getOrCreate(nearbyWfo);
+        cfg.spcMode = true;
+        cfg.jurisName = (wfoCfg.jurisName == null || wfoCfg.jurisName.isBlank())
+                ? "Local NWS Office"
+                : wfoCfg.jurisName;
+        normalizeTerminalModes(cfg);
+
+        setBroadcasterEntityName(level, pos, "SPC (" + cfg.jurisName + ")");
+
+        save();
+        return SpcToggleResult.ENABLED;
+    }
+
     public static synchronized boolean isCountyInJurisdiction(BlockPos broadcasterPos, String countyId) {
+        ensureLoaded();
         BroadcasterConfig cfg = CONFIGS.get(broadcasterPos);
-        return cfg != null && cfg.selectedCountyIds.contains(countyId);
+        if (cfg == null) return false;
+        if (cfg.spcMode) return true;
+        return cfg.selectedCountyIds.contains(countyId);
+    }
+
+    public static synchronized boolean isTerminalBound(BlockPos broadcasterPos, UUID playerUuid, BlockPos laptopPos) {
+        ensureLoaded();
+        if (broadcasterPos == null) return false;
+        BroadcasterConfig cfg = CONFIGS.get(broadcasterPos);
+        if (cfg == null) return false;
+        for (BoundTerminal t : cfg.terminals) {
+            if (playerUuid != null && playerUuid.equals(t.playerUuid())) {
+                return true;
+            }
+            if (laptopPos != null && laptopPos.equals(t.laptopPos())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static synchronized BlockPos findBoundBroadcasterForPlayer(UUID playerUuid) {
@@ -187,17 +535,26 @@ public final class BroadcasterAwipsData {
         return null;
     }
 
-    public static synchronized boolean canPlayerIssueWarnings(BlockPos broadcasterPos, UUID playerUuid) {
+    public static synchronized int getPlayerPermissionMode(BlockPos broadcasterPos, UUID playerUuid) {
         ensureLoaded();
-        if (broadcasterPos == null || playerUuid == null) return false;
+        if (broadcasterPos == null || playerUuid == null) return MODE_VIEW;
         BroadcasterConfig cfg = CONFIGS.get(broadcasterPos);
-        if (cfg == null) return false;
+        if (cfg == null) return MODE_VIEW;
         for (BoundTerminal t : cfg.terminals) {
             if (t.playerUuid().equals(playerUuid)) {
-                return t.canIssueWarnings();
+                if (t.permissionMode() == MODE_VIEW) return MODE_VIEW;
+                return cfg.spcMode ? MODE_SPC : MODE_WARN;
             }
         }
-        return false;
+        return MODE_VIEW;
+    }
+
+    public static synchronized boolean canPlayerIssueWarnings(BlockPos broadcasterPos, UUID playerUuid) {
+        return getPlayerPermissionMode(broadcasterPos, playerUuid) == MODE_WARN;
+    }
+
+    public static synchronized boolean canPlayerIssueWatches(BlockPos broadcasterPos, UUID playerUuid) {
+        return getPlayerPermissionMode(broadcasterPos, playerUuid) == MODE_SPC;
     }
 
     public static synchronized void bindPlayerTerminal(
@@ -207,14 +564,16 @@ public final class BroadcasterAwipsData {
             BlockPos laptopPos
     ) {
         BroadcasterConfig cfg = getOrCreate(broadcasterPos);
+        int activeMode = cfg.spcMode ? MODE_SPC : MODE_WARN;
         for (int i = 0; i < cfg.terminals.size(); i++) {
             BoundTerminal existing = cfg.terminals.get(i);
             if (existing.playerUuid().equals(playerUuid)) {
+                int normalized = (existing.permissionMode() == MODE_VIEW) ? MODE_VIEW : activeMode;
                 cfg.terminals.set(i, new BoundTerminal(
                         playerUuid,
                         playerName,
                         laptopPos != null ? laptopPos.immutable() : existing.laptopPos(),
-                        existing.canIssueWarnings(),
+                        normalized,
                         existing.receiveLiveRadar()
                 ));
                 save();
@@ -225,7 +584,7 @@ public final class BroadcasterAwipsData {
                 playerUuid,
                 playerName,
                 laptopPos != null ? laptopPos.immutable() : null,
-                true,
+                activeMode,
                 true
         ));
         save();
@@ -242,7 +601,7 @@ public final class BroadcasterAwipsData {
                         existing.playerUuid(),
                         existing.playerName(),
                         null,
-                        existing.canIssueWarnings(),
+                        existing.permissionMode(),
                         existing.receiveLiveRadar()
                 ));
             }
@@ -250,15 +609,46 @@ public final class BroadcasterAwipsData {
         save();
     }
 
-    public static synchronized void toggleTerminalWarnPermission(BlockPos broadcasterPos, int index) {
+    public static synchronized BlockPos removeTerminalByLaptopPos(BlockPos laptopPos) {
+        ensureLoaded();
+        if (laptopPos == null) return null;
+        BlockPos modifiedBroadcaster = null;
+        for (Map.Entry<BlockPos, BroadcasterConfig> entry : CONFIGS.entrySet()) {
+            BroadcasterConfig cfg = entry.getValue();
+            boolean removed = cfg.terminals.removeIf(t -> laptopPos.equals(t.laptopPos()));
+            if (removed) {
+                modifiedBroadcaster = entry.getKey();
+            }
+        }
+        if (modifiedBroadcaster != null) {
+            save();
+        }
+        return modifiedBroadcaster;
+    }
+
+    public static synchronized boolean removeTerminalByPlayerUuid(BlockPos broadcasterPos, UUID playerUuid) {
+        ensureLoaded();
+        if (broadcasterPos == null || playerUuid == null) return false;
+        BroadcasterConfig cfg = CONFIGS.get(broadcasterPos);
+        if (cfg == null) return false;
+        boolean removed = cfg.terminals.removeIf(t -> playerUuid.equals(t.playerUuid()));
+        if (removed) {
+            save();
+        }
+        return removed;
+    }
+
+    public static synchronized void toggleTerminalPermissionMode(BlockPos broadcasterPos, int index) {
         BroadcasterConfig cfg = getOrCreate(broadcasterPos);
         if (index < 0 || index >= cfg.terminals.size()) return;
         BoundTerminal t = cfg.terminals.get(index);
+        int activeMode = cfg.spcMode ? MODE_SPC : MODE_WARN;
+        int nextMode = (t.permissionMode() == MODE_VIEW) ? activeMode : MODE_VIEW;
         cfg.terminals.set(index, new BoundTerminal(
                 t.playerUuid(),
                 t.playerName(),
                 t.laptopPos(),
-                !t.canIssueWarnings(),
+                nextMode,
                 t.receiveLiveRadar()
         ));
         save();
@@ -270,23 +660,32 @@ public final class BroadcasterAwipsData {
         BoundTerminal removed = cfg.terminals.remove(index);
         save();
 
-        if (level != null && level.getServer() != null) {
-            ServerPlayer online = level.getServer().getPlayerList().getPlayer(removed.playerUuid());
-            if (online != null) {
-                for (int slot = 0; slot < online.getInventory().getContainerSize(); slot++) {
-                    ItemStack stack = online.getInventory().getItem(slot);
-                    if (stack.is(AwipsCavePlugin.AWIPS_CAVE_LAPTOP_ITEM)) {
-                        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
-                        if (customData != null) {
-                            CompoundTag tag = customData.copyTag();
-                            if (tag.contains("BoundEasX")
-                                    && tag.getIntOr("BoundEasX", Integer.MIN_VALUE) == broadcasterPos.getX()
-                                    && tag.getIntOr("BoundEasY", Integer.MIN_VALUE) == broadcasterPos.getY()
-                                    && tag.getIntOr("BoundEasZ", Integer.MIN_VALUE) == broadcasterPos.getZ()) {
-                                tag.remove("BoundEasX");
-                                tag.remove("BoundEasY");
-                                tag.remove("BoundEasZ");
-                                stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        if (level != null) {
+            if (removed.laptopPos() != null && level.getBlockEntity(removed.laptopPos()) instanceof AwipsCaveLaptopBlockEntity laptopBe) {
+                laptopBe.setBoundBroadcasterPos(null);
+            }
+            if (level.getServer() != null) {
+                for (ServerPlayer online : level.getServer().getPlayerList().getPlayers()) {
+                    BroadcasterAwipsNetwork.sendSyncToPlayer(online, broadcasterPos);
+                }
+                ServerPlayer targetPlayer = level.getServer().getPlayerList().getPlayer(removed.playerUuid());
+                if (targetPlayer != null) {
+                    for (int slot = 0; slot < targetPlayer.getInventory().getContainerSize(); slot++) {
+                        ItemStack stack = targetPlayer.getInventory().getItem(slot);
+                        if (stack.is(AwipsCavePlugin.AWIPS_CAVE_LAPTOP_ITEM)) {
+                            CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+                            if (customData != null) {
+                                CompoundTag tag = customData.copyTag();
+                                if (tag.contains("BoundEasX")
+                                        && tag.getIntOr("BoundEasX", Integer.MIN_VALUE) == broadcasterPos.getX()
+                                        && tag.getIntOr("BoundEasY", Integer.MIN_VALUE) == broadcasterPos.getY()
+                                        && tag.getIntOr("BoundEasZ", Integer.MIN_VALUE) == broadcasterPos.getZ()) {
+                                    tag.remove("BoundEasX");
+                                    tag.remove("BoundEasY");
+                                    tag.remove("BoundEasZ");
+                                    tag.remove("BoundOwnerUuid");
+                                    stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+                                }
                             }
                         }
                     }

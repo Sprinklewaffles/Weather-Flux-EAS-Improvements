@@ -25,9 +25,6 @@ public class ConfirmExitScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-
-        renderBackground(graphics, mouseX, mouseY, partialTick);
-
         super.render(graphics, mouseX, mouseY, partialTick);
 
         boxX = (width - BOX_W) / 2;

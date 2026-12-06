@@ -6,7 +6,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 
 public class WarningIssuanceHelper {
 
@@ -27,29 +28,24 @@ public class WarningIssuanceHelper {
             return false;
         }
 
-        int vertCount = warnGen.getPolygonVertexCount();
-        double[] rawXs = warnGen.getPolygonXs();
-        double[] rawYs = warnGen.getPolygonYs();
-
-        if (rawXs == null || rawYs == null || vertCount < 3) {
-            System.out.println("[WarnGen] Error: No polygon drawn");
+        double[][] effPoly = warnGen.buildEffectivePolygon();
+        if (effPoly == null || effPoly[0].length < 3) {
+            System.out.println("[WarnGen] Error: No polygon drawn or watch counties selected");
             return false;
         }
 
-        double[] polyXs = Arrays.copyOf(rawXs, vertCount);
-        double[] polyYs = Arrays.copyOf(rawYs, vertCount);
+        double[] polyXs = effPoly[0];
+        double[] polyYs = effPoly[1];
 
-        int productType = warnGen.selectedProduct;
-        int subType = (productType == 0) ? warnGen.selectedTorType : warnGen.selectedBasis;
+        int productType = warnGen.getEffectiveProductCode();
+        int subType = warnGen.isSpcWatchMode()
+                ? (warnGen.selectedWatchType == 1 ? 2 : 0)
+                : ((warnGen.selectedProduct == 0) ? warnGen.selectedTorType : warnGen.selectedBasis);
+        int durationMinutes = warnGen.getEffectiveDurationMinutes();
 
-        IssuedWarning warning = new IssuedWarning(
-                warningText,
-                polyXs,
-                polyYs,
-                playerName,
-                productType
-        );
-        IssuedWarningsManager.getInstance().issueWarning(warning);
+        List<String> selectedCountyIds = warnGen.isSpcWatchMode()
+                ? new ArrayList<>(warnGen.getSelectedWatchCountyIds())
+                : List.of();
 
         BlockPos broadcasterPos = BroadcasterAwipsClientNetwork.getBoundBroadcasterPos();
         if (broadcasterPos == null) {
@@ -60,12 +56,14 @@ public class WarningIssuanceHelper {
                 broadcasterPos,
                 subType,
                 productType,
-                warnGen.warningDurationMinutes * 2,
+                durationMinutes,
                 warningText,
                 polyXs,
-                polyYs
+                polyYs,
+                selectedCountyIds
         ));
 
+        warnGen.clearWatchCounties();
         return true;
     }
 

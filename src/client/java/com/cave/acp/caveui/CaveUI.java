@@ -1,7 +1,11 @@
 package com.cave.acp.caveui;
 
 import com.cave.acp.AwipsCavePlugin;
+import com.cave.acp.BroadcasterAwipsClientNetwork;
+import com.cave.acp.BroadcasterAwipsData;
+import com.cave.acp.ServerActiveWarnings;
 import com.cave.acp.WorldCanvasData;
+import com.cave.acp.network.BroadcasterAwipsNetwork.CancelWarningPayload;
 import com.cave.acp.network.BroadcasterAwipsNetwork.RequestBroadcasterAwipsPayload;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.weatherflux.client.radar.RadarMode;
@@ -20,6 +24,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 public class CaveUI extends Screen {
     public static double lastMouseX = 0;
@@ -42,6 +47,7 @@ public class CaveUI extends Screen {
     private boolean lastShowCounties = true;
     private boolean lastShowTowns = true;
     private int lastGisDataHash = 0;
+    private int lastWatchSelectionHash = 0;
 
     private record LabelEntry(String text, int x, int y, int color, boolean drawDot, int dotColor) {}
     private final List<LabelEntry> cachedLabels = new ArrayList<>();
@@ -69,8 +75,8 @@ public class CaveUI extends Screen {
             { "Preferences...", "Localization", "Performance" },
             { "WarnGen", "NSharp", "Product Browser", "Text Workstation", "Graph Editor" },
             { "GFS", "NAM", "HRRR", "RAP", "ECMWF", "HRDPS" },
-            { "Reflectivity", "Velocity", "Wind Speed", "Cloud Coverage" },
-            { "Political", "County", "States", "Highways", "Cities", "Rivers", "Topography" }
+            { "Reflectivity", "Velocity", "Wind Speed", "Cloud Coverage", "CAPE", "0-6 km Shear", "0-1 km Helicity", "Significant Tornado Parameter" },
+            { "Political", "County", "States", "Highways", "Cities" }
     };
 
     private int openMenu = -1;
@@ -79,6 +85,13 @@ public class CaveUI extends Screen {
     private double mapZoom = 1.0;
     private double mapPanX = 0;
     private double mapPanY = 0;
+
+    private IssuedWarning contextWarning = null;
+    private int contextMenuX = 0;
+    private int contextMenuY = 0;
+
+    private IssuedWarning viewingWarningText = null;
+    private int textScrollOffset = 0;
 
     public CaveUI() {
         super(Component.literal("Cave UI"));
@@ -119,6 +132,7 @@ public class CaveUI extends Screen {
             ClientPlayNetworking.send(new RequestBroadcasterAwipsPayload(BlockPos.ZERO));
         }
         this.lastGisDataHash = 0;
+        this.lastWatchSelectionHash = 0;
     }
 
     @Override
@@ -173,7 +187,123 @@ public class CaveUI extends Screen {
         warnGen.renderUIElements(g, this.font, mouseX, mouseY, this.width, this.height);
         warnGen.renderWarningTextScreen(g, mouseX, mouseY);
 
+        renderWarningContextMenu(g, mouseX, mouseY);
+        renderWarningTextViewer(g, mouseX, mouseY);
         renderDropdown(g, mouseX, mouseY);
+    }
+
+    private boolean canCancelWarning(IssuedWarning w) {
+        if (w == null || w.isExpired()) return false;
+        int mode = BroadcasterAwipsClientNetwork.getLocalPermissionMode();
+        if (w.isWatch()) {
+            return mode == BroadcasterAwipsData.MODE_SPC;
+        }
+        return mode == BroadcasterAwipsData.MODE_WARN;
+    }
+
+    private IssuedWarning findWarningAtWorld(double wx, double wz) {
+        List<IssuedWarning> active = IssuedWarningsManager.getInstance().getActiveWarnings();
+        for (int i = active.size() - 1; i >= 0; i--) {
+            IssuedWarning w = active.get(i);
+            if (ServerActiveWarnings.isPointInPolygon(wx, wz, w.getPolygonXs(), w.getPolygonYs())) {
+                return w;
+            }
+        }
+        return null;
+    }
+
+    private void renderWarningContextMenu(GuiGraphics g, int mouseX, int mouseY) {
+        if (this.contextWarning == null) return;
+        if (this.contextWarning.isExpired()
+                || IssuedWarningsManager.getInstance().getWarningById(this.contextWarning.getWarningId()) == null) {
+            this.contextWarning = null;
+            return;
+        }
+
+        boolean showCancel = canCancelWarning(this.contextWarning);
+        int menuW = 108;
+        int rowH = 16;
+        int menuH = (showCancel ? 2 : 1) * rowH + 4;
+        int x = Math.min(this.contextMenuX, this.width - menuW - 4);
+        int y = Math.min(this.contextMenuY, this.height - menuH - 4);
+
+        g.fill(x + 2, y + 2, x + menuW + 2, y + menuH + 2, 0x88000000);
+        g.fill(x, y, x + menuW, y + menuH, 0xFFECECEC);
+        g.renderOutline(x, y, menuW, menuH, 0xFF555555);
+
+        int y0 = y + 2;
+        boolean hovText = mouseX >= x && mouseX < x + menuW && mouseY >= y0 && mouseY < y0 + rowH;
+        if (hovText) {
+            g.fill(x + 1, y0, x + menuW - 1, y0 + rowH, HOVER_BLUE);
+        }
+        g.drawString(this.font, "Text", x + 6, y0 + 4, 0xFF000000, false);
+
+        if (showCancel) {
+            int y1 = y0 + rowH;
+            g.fill(x + 3, y1, x + menuW - 3, y1 + 1, 0xFFCCCCCC);
+            boolean hovCancel = mouseX >= x && mouseX < x + menuW && mouseY >= y1 && mouseY < y1 + rowH;
+            if (hovCancel) {
+                g.fill(x + 1, y1 + 1, x + menuW - 1, y1 + rowH, 0xFFF8D7DA);
+            }
+            g.drawString(this.font, "Cancel Warning", x + 6, y1 + 4, 0xFF991B1B, false);
+        }
+    }
+
+    private void renderWarningTextViewer(GuiGraphics g, int mouseX, int mouseY) {
+        if (this.viewingWarningText == null) return;
+
+        int winW = Math.min(360, this.width - 24);
+        int winH = Math.min(230, this.height - 32);
+        int wx = (this.width - winW) / 2;
+        int wy = (this.height - winH) / 2;
+
+        g.fill(wx + 3, wy + 3, wx + winW + 3, wy + winH + 3, 0x99000000);
+        g.fill(wx, wy, wx + winW, wy + winH, 0xFF1E222A);
+        g.renderOutline(wx, wy, winW, winH, 0xFF64748B);
+
+        int headerH = 20;
+        g.fill(wx + 1, wy + 1, wx + winW - 1, wy + headerH, 0xFF0F172A);
+        g.drawString(this.font, "Issued Product Text", wx + 8, wy + 6, 0xFF38BDF8, true);
+
+        int closeX = wx + winW - 18;
+        int closeY = wy + 3;
+        boolean hovClose = mouseX >= closeX && mouseX < closeX + 14 && mouseY >= closeY && mouseY < closeY + 14;
+        g.fill(closeX, closeY, closeX + 14, closeY + 14, hovClose ? 0xFFDC2626 : 0xFF334155);
+        g.drawCenteredString(this.font, "X", closeX + 7, closeY + 3, 0xFFFFFFFF);
+
+        String rawText = this.viewingWarningText.getWarningText();
+        if (rawText == null || rawText.isBlank()) {
+            rawText = "(No bulletin text available)";
+        }
+
+        List<String> lines = new ArrayList<>();
+        int maxTextW = winW - 20;
+        for (String paragraph : rawText.split("\n")) {
+            if (paragraph.isEmpty()) {
+                lines.add("");
+                continue;
+            }
+            String remaining = paragraph;
+            while (!remaining.isEmpty()) {
+                String fit = this.font.plainSubstrByWidth(remaining, maxTextW);
+                if (fit.isEmpty()) break;
+                lines.add(fit);
+                remaining = remaining.substring(fit.length());
+            }
+        }
+
+        int bodyY = wy + headerH + 6;
+        int bodyH = winH - headerH - 12;
+        int lineStep = this.font.lineHeight + 2;
+        int visibleLines = Math.max(1, bodyH / lineStep);
+        int maxScroll = Math.max(0, lines.size() - visibleLines);
+        this.textScrollOffset = Math.clamp(this.textScrollOffset, 0, maxScroll);
+
+        g.enableScissor(wx + 6, bodyY, wx + winW - 6, bodyY + bodyH);
+        for (int i = 0; i < visibleLines && (i + this.textScrollOffset) < lines.size(); i++) {
+            g.drawString(this.font, lines.get(i + this.textScrollOffset), wx + 10, bodyY + i * lineStep, 0xFFE2E8F0, false);
+        }
+        g.disableScissor();
     }
 
     private void renderCachedGisOverlay(
@@ -208,8 +338,11 @@ public class CaveUI extends Screen {
             this.lastGisDataHash = 0;
         }
 
+        Set<String> watchCountyIds = this.warnGen.getSelectedWatchCountyIds();
         int dataHash = counties.hashCode() * 31 + towns.hashCode();
+        int watchHash = watchCountyIds.hashCode();
         boolean dirty = dataHash != this.lastGisDataHash
+                || watchHash != this.lastWatchSelectionHash
                 || this.showCounties != this.lastShowCounties
                 || this.showTowns != this.lastShowTowns
                 || Math.abs(viewCenterX - this.lastGisCenterX) > 0.05
@@ -218,13 +351,14 @@ public class CaveUI extends Screen {
 
         if (dirty) {
             this.lastGisDataHash = dataHash;
+            this.lastWatchSelectionHash = watchHash;
             this.lastShowCounties = this.showCounties;
             this.lastShowTowns = this.showTowns;
             this.lastGisCenterX = viewCenterX;
             this.lastGisCenterZ = viewCenterZ;
             this.lastGisScale = scale;
 
-            rebakeGisTexture(counties, towns, viewCenterX, viewCenterZ, scale, mapW, mapH, mapY);
+            rebakeGisTexture(counties, towns, watchCountyIds, viewCenterX, viewCenterZ, scale, mapW, mapH, mapY);
         }
 
         g.blit(
@@ -254,6 +388,7 @@ public class CaveUI extends Screen {
     private void rebakeGisTexture(
             List<WorldCanvasData.County> counties,
             List<WorldCanvasData.Town> towns,
+            Set<String> watchCountyIds,
             double viewCenterX,
             double viewCenterZ,
             double scale,
@@ -274,13 +409,18 @@ public class CaveUI extends Screen {
         double screenCenterY = mapY + (mapH / 2.0);
 
         for (WorldCanvasData.County c : counties) {
+            boolean inWatch = watchCountyIds.contains(c.id);
+            int countyColor = inWatch ? 0xFFFFB703 : c.color;
+            int fillAlpha = inWatch ? 0x55 : 0x26;
+            int labelColor = inWatch ? 0xFFFFE169 : 0xFFD8E2EC;
+
             rasterizePolygonToImage(
                     img,
                     c.vertices,
-                    c.color,
-                    0x26,
+                    countyColor,
+                    fillAlpha,
                     c.name,
-                    0xFFD8E2EC,
+                    labelColor,
                     false,
                     viewCenterX,
                     viewCenterZ,
@@ -569,6 +709,57 @@ public class CaveUI extends Screen {
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
+
+        if (this.viewingWarningText != null) {
+            int winW = Math.min(360, this.width - 24);
+            int winH = Math.min(230, this.height - 32);
+            int wx = (this.width - winW) / 2;
+            int wy = (this.height - winH) / 2;
+            int closeX = wx + winW - 18;
+            int closeY = wy + 3;
+
+            if ((mouseX >= closeX && mouseX < closeX + 14 && mouseY >= closeY && mouseY < closeY + 14)
+                    || mouseX < wx || mouseX > wx + winW || mouseY < wy || mouseY > wy + winH) {
+                this.viewingWarningText = null;
+            }
+            return true;
+        }
+
+        if (this.contextWarning != null) {
+            boolean showCancel = canCancelWarning(this.contextWarning);
+            int menuW = 108;
+            int rowH = 16;
+            int menuH = (showCancel ? 2 : 1) * rowH + 4;
+            int x = Math.min(this.contextMenuX, this.width - menuW - 4);
+            int y = Math.min(this.contextMenuY, this.height - menuH - 4);
+
+            if (button == 0 && mouseX >= x && mouseX < x + menuW && mouseY >= y && mouseY < y + menuH) {
+                int y0 = y + 2;
+                if (mouseY < y0 + rowH) {
+                    this.viewingWarningText = this.contextWarning;
+                    this.textScrollOffset = 0;
+                    this.contextWarning = null;
+                    return true;
+                } else if (showCancel) {
+                    String serverId = IssuedWarningsManager.getInstance()
+                            .getServerIdForLocalWarning(this.contextWarning.getWarningId());
+                    if (serverId != null && !serverId.isEmpty()) {
+                        ClientPlayNetworking.send(new CancelWarningPayload(
+                                BroadcasterAwipsClientNetwork.getBoundBroadcasterPos(),
+                                serverId
+                        ));
+                    }
+                    IssuedWarningsManager.getInstance().removeWarning(this.contextWarning.getWarningId());
+                    this.contextWarning = null;
+                    return true;
+                }
+            }
+            this.contextWarning = null;
+            if (button == 0) {
+                return true;
+            }
+        }
+
         double worldX = warnGen.screenToWorldX(mouseX);
         double worldY = warnGen.screenToWorldY(mouseY);
 
@@ -576,6 +767,16 @@ public class CaveUI extends Screen {
             return true;
 
         if (warnGen.warningTextMouseClicked(mouseX, mouseY, button)) return true;
+
+        if (button == 1 && mouseY >= mapAreaY()) {
+            IssuedWarning clickedWarn = findWarningAtWorld(worldX, worldY);
+            if (clickedWarn != null) {
+                this.contextWarning = clickedWarn;
+                this.contextMenuX = (int) Math.round(mouseX);
+                this.contextMenuY = (int) Math.round(mouseY);
+                return true;
+            }
+        }
 
         double mmx = toMenuSX(mouseX), mmy = toMenuSY(mouseY);
         int bh = menuBarH();
@@ -607,12 +808,29 @@ public class CaveUI extends Screen {
     private void handleMenuItem(String item) {
         assert minecraft != null;
 
+        if (openMenu == 0) {
+            switch (item) {
+                case "About CAVE" -> minecraft.setScreen(new AboutScreen(minecraft.screen));
+                case "Exit" -> minecraft.setScreen(new ConfirmExitScreen(minecraft.screen));
+            }
+            return;
+        }
+
+        if (openMenu == 4 && item.equals("WarnGen")) {
+            warnGen.toggleOpen();
+            return;
+        }
+
         if (openMenu == 6) {
             switch (item) {
                 case "Reflectivity" -> radarMode = RadarMode.REFLECTIVITY;
                 case "Velocity"     -> radarMode = RadarMode.VELOCITY;
                 case "Wind Speed"   -> radarMode = RadarMode.WIND_SPEED;
                 case "Cloud Coverage" -> radarMode = RadarMode.CLOUD_COVERAGE;
+                case "CAPE"         -> radarMode = RadarMode.CAPE;
+                case "0-6 km Shear" -> radarMode = RadarMode.SHEAR;
+                case "0-1 km Helicity" -> radarMode = RadarMode.HELICITY;
+                case "Significant Tornado Parameter" -> radarMode = RadarMode.STP;
             }
             return;
         }
@@ -621,23 +839,21 @@ public class CaveUI extends Screen {
             switch (item) {
                 case "County" -> showCounties = !showCounties;
                 case "Cities" -> showTowns = !showTowns;
+                default -> minecraft.setScreen(new ComingSoonScreen(minecraft.screen));
             }
             return;
         }
 
-        if (openMenu==4 && item.equals("WarnGen")) {
-            warnGen.toggleOpen();
-            return;
-        }
+        minecraft.setScreen(new ComingSoonScreen(minecraft.screen));
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
+        if (this.viewingWarningText != null) return true;
+
         double mouseX = event.x();
         double mouseY = event.y();
         int button = event.button();
-        double worldX = warnGen.screenToWorldX(mouseX);
-        double worldY = warnGen.screenToWorldY(mouseY);
 
         if (warnGen.warningTextMouseDragged(mouseX, mouseY, button, deltaX, deltaY)) return true;
 
@@ -674,6 +890,11 @@ public class CaveUI extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (this.viewingWarningText != null) {
+            this.textScrollOffset += (scrollY > 0 ? -1 : 1);
+            return true;
+        }
+
         int mapY = mapAreaY();
 
         if (warnGen.warningTextMouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;

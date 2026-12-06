@@ -7,10 +7,18 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.UUID;
+
 public class AwipsCaveLaptopBlockEntity extends BlockEntity {
 
     @Nullable
     private BlockPos boundBroadcasterPos;
+
+    @Nullable
+    private UUID ownerUuid;
+
+    @Nullable
+    private String ownerName;
 
     public AwipsCaveLaptopBlockEntity(BlockPos pos, BlockState state) {
         super(AwipsCavePlugin.AWIPS_CAVE_LAPTOP_BE, pos, state);
@@ -23,6 +31,26 @@ public class AwipsCaveLaptopBlockEntity extends BlockEntity {
 
     public void setBoundBroadcasterPos(@Nullable BlockPos pos) {
         this.boundBroadcasterPos = pos;
+        if (pos == null) {
+            this.ownerUuid = null;
+            this.ownerName = null;
+        }
+        this.setChanged();
+    }
+
+    @Nullable
+    public UUID getOwnerUuid() {
+        return this.ownerUuid;
+    }
+
+    @Nullable
+    public String getOwnerName() {
+        return this.ownerName;
+    }
+
+    public void setOwner(@Nullable UUID uuid, @Nullable String name) {
+        this.ownerUuid = uuid;
+        this.ownerName = name;
         this.setChanged();
     }
 
@@ -33,6 +61,12 @@ public class AwipsCaveLaptopBlockEntity extends BlockEntity {
             output.putInt("BoundEasX", this.boundBroadcasterPos.getX());
             output.putInt("BoundEasY", this.boundBroadcasterPos.getY());
             output.putInt("BoundEasZ", this.boundBroadcasterPos.getZ());
+        }
+        if (this.ownerUuid != null) {
+            output.putString("BoundOwnerUuid", this.ownerUuid.toString());
+        }
+        if (this.ownerName != null) {
+            output.putString("BoundOwnerName", this.ownerName);
         }
     }
 
@@ -47,5 +81,19 @@ public class AwipsCaveLaptopBlockEntity extends BlockEntity {
         } else {
             this.boundBroadcasterPos = null;
         }
+
+        String rawUuid = input.getStringOr("BoundOwnerUuid", "");
+        if (!rawUuid.isEmpty()) {
+            try {
+                this.ownerUuid = UUID.fromString(rawUuid);
+            } catch (IllegalArgumentException ignored) {
+                this.ownerUuid = null;
+            }
+        } else {
+            this.ownerUuid = null;
+        }
+
+        String rawName = input.getStringOr("BoundOwnerName", "");
+        this.ownerName = rawName.isEmpty() ? null : rawName;
     }
 }

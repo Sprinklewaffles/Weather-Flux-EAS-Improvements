@@ -8,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -30,6 +31,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.UUID;
 
 public class AwipsCaveLaptopBlock extends Block implements EntityBlock {
 
@@ -68,6 +70,45 @@ public class AwipsCaveLaptopBlock extends Block implements EntityBlock {
         builder.add(FACING);
     }
 
+    @Nullable
+    private static UUID resolveBoundOwnerUuid(BlockPos boundPos, @Nullable BlockPos laptopPos, @Nullable CompoundTag tag) {
+        if (tag != null && tag.contains("BoundOwnerUuid")) {
+            String raw = tag.getStringOr("BoundOwnerUuid", "");
+            if (!raw.isEmpty()) {
+                try {
+                    return UUID.fromString(raw);
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        if (boundPos != null && laptopPos != null) {
+            BroadcasterAwipsData.BroadcasterConfig cfg = BroadcasterAwipsData.getOrCreate(boundPos);
+            for (BroadcasterAwipsData.BoundTerminal t : cfg.terminals) {
+                if (laptopPos.equals(t.laptopPos())) {
+                    return t.playerUuid();
+                }
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static String resolveBoundOwnerName(BlockPos boundPos, @Nullable UUID ownerUuid, @Nullable CompoundTag tag) {
+        if (tag != null && tag.contains("BoundOwnerName")) {
+            String raw = tag.getStringOr("BoundOwnerName", "");
+            if (!raw.isEmpty()) return raw;
+        }
+        if (boundPos != null && ownerUuid != null) {
+            BroadcasterAwipsData.BroadcasterConfig cfg = BroadcasterAwipsData.getOrCreate(boundPos);
+            for (BroadcasterAwipsData.BoundTerminal t : cfg.terminals) {
+                if (ownerUuid.equals(t.playerUuid())) {
+                    return t.playerName();
+                }
+            }
+        }
+        return null;
+    }
+
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
@@ -81,9 +122,25 @@ public class AwipsCaveLaptopBlock extends Block implements EntityBlock {
                             tag.getInt("BoundEasY").orElse(0),
                             tag.getInt("BoundEasZ").orElse(0)
                     );
-                    laptopBe.setBoundBroadcasterPos(boundPos);
-                    if (placer instanceof ServerPlayer serverPlayer) {
-                        BroadcasterAwipsData.bindPlayerTerminal(boundPos, serverPlayer.getUUID(), serverPlayer.getName().getString(), pos);
+                    UUID ownerUuid = resolveBoundOwnerUuid(boundPos, null, tag);
+                    String ownerName = resolveBoundOwnerName(boundPos, ownerUuid, tag);
+
+                    if (ownerUuid != null && BroadcasterAwipsData.isTerminalBound(boundPos, ownerUuid, null)) {
+                        laptopBe.setBoundBroadcasterPos(boundPos);
+                        laptopBe.setOwner(ownerUuid, ownerName);
+                        if (placer instanceof ServerPlayer sp && sp.getUUID().equals(ownerUuid)) {
+                            BroadcasterAwipsData.bindPlayerTerminal(boundPos, ownerUuid, sp.getName().getString(), pos);
+                        } else if (ownerName != null) {
+                            BroadcasterAwipsData.bindPlayerTerminal(boundPos, ownerUuid, ownerName, pos);
+                        }
+                    } else {
+                        laptopBe.setBoundBroadcasterPos(null);
+                        tag.remove("BoundEasX");
+                        tag.remove("BoundEasY");
+                        tag.remove("BoundEasZ");
+                        tag.remove("BoundOwnerUuid");
+                        tag.remove("BoundOwnerName");
+                        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
                     }
                 }
             }
@@ -96,11 +153,23 @@ public class AwipsCaveLaptopBlock extends Block implements EntityBlock {
         BlockEntity be = builder.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
         if (be instanceof AwipsCaveLaptopBlockEntity laptopBe) {
             BlockPos boundPos = laptopBe.getBoundBroadcasterPos();
-            if (boundPos != null) {
+            UUID ownerUuid = laptopBe.getOwnerUuid();
+            String ownerName = laptopBe.getOwnerName();
+
+            if (boundPos != null && ownerUuid == null) {
+                ownerUuid = resolveBoundOwnerUuid(boundPos, laptopBe.getBlockPos(), null);
+                ownerName = resolveBoundOwnerName(boundPos, ownerUuid, null);
+            }
+
+            if (boundPos != null && ownerUuid != null && BroadcasterAwipsData.isTerminalBound(boundPos, ownerUuid, null)) {
                 CompoundTag tag = new CompoundTag();
                 tag.putInt("BoundEasX", boundPos.getX());
                 tag.putInt("BoundEasY", boundPos.getY());
                 tag.putInt("BoundEasZ", boundPos.getZ());
+                tag.putString("BoundOwnerUuid", ownerUuid.toString());
+                if (ownerName != null && !ownerName.isEmpty()) {
+                    tag.putString("BoundOwnerName", ownerName);
+                }
                 drop.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
             }
         }
@@ -112,7 +181,16 @@ public class AwipsCaveLaptopBlock extends Block implements EntityBlock {
         if (!level.isClientSide() && level.getBlockEntity(pos) instanceof AwipsCaveLaptopBlockEntity laptopBe) {
             BlockPos boundPos = laptopBe.getBoundBroadcasterPos();
             if (boundPos != null) {
-                BroadcasterAwipsData.markTerminalPickedUp(boundPos, pos);
+                if (player != null && player.isCreative()) {
+                    BlockPos removedFrom = BroadcasterAwipsData.removeTerminalByLaptopPos(pos);
+                    if (removedFrom != null && level instanceof ServerLevel serverLevel) {
+                        for (ServerPlayer online : serverLevel.getServer().getPlayerList().getPlayers()) {
+                            BroadcasterAwipsNetwork.sendSyncToPlayer(online, removedFrom);
+                        }
+                    }
+                } else {
+                    BroadcasterAwipsData.markTerminalPickedUp(boundPos, pos);
+                }
             }
         }
         return super.playerWillDestroy(level, pos, state, player);
@@ -128,15 +206,45 @@ public class AwipsCaveLaptopBlock extends Block implements EntityBlock {
     ) {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             BlockPos boundEas = null;
+            UUID ownerUuid = null;
+            String ownerName = null;
+
             if (level.getBlockEntity(pos) instanceof AwipsCaveLaptopBlockEntity laptopBe) {
                 boundEas = laptopBe.getBoundBroadcasterPos();
+                ownerUuid = laptopBe.getOwnerUuid();
+                ownerName = laptopBe.getOwnerName();
+
+                if (boundEas != null && ownerUuid == null) {
+                    ownerUuid = resolveBoundOwnerUuid(boundEas, pos, null);
+                    ownerName = resolveBoundOwnerName(boundEas, ownerUuid, null);
+                    if (ownerUuid != null) {
+                        laptopBe.setOwner(ownerUuid, ownerName);
+                    }
+                }
+
+                if (boundEas != null && (ownerUuid == null || !BroadcasterAwipsData.isTerminalBound(boundEas, ownerUuid, null))) {
+                    laptopBe.setBoundBroadcasterPos(null);
+                    boundEas = null;
+                    ownerUuid = null;
+                }
             }
 
             if (boundEas == null) {
-                serverPlayer.sendSystemMessage(Component.literal("§cThis laptop is not bound to an EAS Broadcaster! Shift + Right-Click an EAS Broadcaster while holding it first."));
+                serverPlayer.sendSystemMessage(Component.literal(
+                        "§cThis laptop is not bound to an EAS Broadcaster! Shift + Right-Click an EAS Broadcaster while holding it first."
+                ));
                 return InteractionResult.CONSUME;
             }
 
+            if (!serverPlayer.getUUID().equals(ownerUuid)) {
+                String label = (ownerName != null && !ownerName.isEmpty()) ? ownerName : "another forecaster";
+                serverPlayer.sendSystemMessage(Component.literal(
+                        "§cAccess denied: this CAVE laptop belongs to " + label + "."
+                ));
+                return InteractionResult.CONSUME;
+            }
+
+            BroadcasterAwipsData.bindPlayerTerminal(boundEas, serverPlayer.getUUID(), serverPlayer.getName().getString(), pos);
             BroadcasterAwipsNetwork.sendSyncToPlayer(serverPlayer, boundEas);
             CaveNetwork.openCaveUI(serverPlayer);
         }

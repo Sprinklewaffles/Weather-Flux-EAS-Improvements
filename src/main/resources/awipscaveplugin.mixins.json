@@ -6,7 +6,10 @@
   "client": [
     "MinecraftClientInitMixin",
     "GuiGraphicsHideLabelMixin",
-    "EasRadioBlockEntityMixin"
+    "EasRadioBlockEntityMixin",
+    "ItemEntityMixin",
+    "SirenBlockEntityMixin",
+    "RadarWarningsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

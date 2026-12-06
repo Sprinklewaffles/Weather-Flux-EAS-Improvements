@@ -1,5 +1,6 @@
 package com.cave.acp.caveui;
 
+import com.cave.acp.BroadcasterAwipsClientNetwork;
 import com.cave.acp.WorldCanvasData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -41,6 +42,8 @@ public class WarnGen {
     private static final int    LINE_HIT_RADIUS        = 4;
     private static final double MIN_DRAG_DIST          = 2.0;
 
+    private static final int[] WATCH_DURATION_OPTIONS = {5, 10, 15, 20, 30};
+
     private int currentFrame = 12;
     private int totalFrames  = 12;
 
@@ -70,6 +73,9 @@ public class WarnGen {
     public int selectedWind = 0;
     public int selectedHail = 0;
     public int selectedTorType = 1;
+    public int selectedWatchType = 0;
+    public int selectedWatchThreat = 1;
+    public int selectedWatchCTA = 0;
     public boolean hazardTornado = false;
     public boolean hazardDamage = false;
     private int     phase      = 0;
@@ -109,6 +115,8 @@ public class WarnGen {
     private int     draggingVertex  = -1;
     private boolean warnedAreaVisible = true;
 
+    private final Set<String> selectedWatchCountyIds = new LinkedHashSet<>();
+
     private double lineHalfWidth = POLY_HALF_W_START;
 
     private int tbBtnX, tbBtnY, tbBtnW, tbBtnH;
@@ -126,6 +134,118 @@ public class WarnGen {
     private java.util.Map<String, int[]> checkboxPositions = new java.util.HashMap<>();
 
     private WarningTextGenerator textGenerator = new WarningTextGenerator(this);
+
+    public boolean isSpcWatchMode() {
+        return BroadcasterAwipsClientNetwork.isSpcMode();
+    }
+
+    public int getEffectiveDurationMinutes() {
+        if (isSpcWatchMode()) {
+            int idx = Math.max(0, Math.min(WATCH_DURATION_OPTIONS.length - 1, warningDurationMinutes - 1));
+            return WATCH_DURATION_OPTIONS[idx];
+        }
+        return warningDurationMinutes * 2;
+    }
+
+    public Set<String> getSelectedWatchCountyIds() {
+        if (!isSpcWatchMode()) {
+            selectedWatchCountyIds.clear();
+        }
+        return Collections.unmodifiableSet(selectedWatchCountyIds);
+    }
+
+    public boolean toggleWatchCountyAt(double worldX, double worldZ) {
+        if (!isSpcWatchMode()) return false;
+        List<WorldCanvasData.County> allCounties = WorldMapTerrainCache.getClientCounties();
+        for (int i = allCounties.size() - 1; i >= 0; i--) {
+            WorldCanvasData.County c = allCounties.get(i);
+            if (c.vertices.size() >= 3 && pointInCounty(worldX, worldZ, c.vertices)) {
+                if (selectedWatchCountyIds.contains(c.id)) {
+                    selectedWatchCountyIds.remove(c.id);
+                } else {
+                    selectedWatchCountyIds.add(c.id);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void clearWatchCounties() {
+        selectedWatchCountyIds.clear();
+    }
+
+    public List<WorldCanvasData.County> getSelectedWatchCounties() {
+        if (!isSpcWatchMode() || selectedWatchCountyIds.isEmpty()) return List.of();
+        List<WorldCanvasData.County> result = new ArrayList<>();
+        for (WorldCanvasData.County c : WorldMapTerrainCache.getClientCounties()) {
+            if (selectedWatchCountyIds.contains(c.id)) {
+                result.add(c);
+            }
+        }
+        return result;
+    }
+
+    public double[][] buildEffectivePolygon() {
+        if (polyCreated && polyVertexCount >= 3) {
+            return new double[][]{
+                    Arrays.copyOf(polyXs, polyVertexCount),
+                    Arrays.copyOf(polyYs, polyVertexCount)
+            };
+        }
+        List<WorldCanvasData.County> watchCounties = getSelectedWatchCounties();
+        if (!watchCounties.isEmpty()) {
+            List<Double> xs = new ArrayList<>();
+            List<Double> zs = new ArrayList<>();
+            for (int c = 0; c < watchCounties.size(); c++) {
+                WorldCanvasData.County county = watchCounties.get(c);
+                if (county.vertices.size() < 3) continue;
+                if (!xs.isEmpty()) {
+                    xs.add(Double.NaN);
+                    zs.add(Double.NaN);
+                }
+                for (WorldCanvasData.Vertex v : county.vertices) {
+                    xs.add((double) v.x());
+                    zs.add((double) v.z());
+                }
+            }
+            if (xs.size() >= 3) {
+                double[] outX = new double[xs.size()];
+                double[] outZ = new double[zs.size()];
+                for (int i = 0; i < xs.size(); i++) {
+                    outX[i] = xs.get(i);
+                    outZ[i] = zs.get(i);
+                }
+                return new double[][]{outX, outZ};
+            }
+        }
+        return null;
+    }
+
+    public int getEffectiveProductCode() {
+        if (isSpcWatchMode()) {
+            return switch (selectedProduct) {
+                case 0 -> 10;
+                case 1 -> 11;
+                case 2 -> 12;
+                default -> 11;
+            };
+        }
+        return selectedProduct;
+    }
+
+    private void syncProductSelectionForMode() {
+        if (isSpcWatchMode()) {
+            if (selectedProduct < 0 || selectedProduct > 2) {
+                selectedProduct = 1;
+            }
+        } else {
+            selectedWatchCountyIds.clear();
+            if (selectedProduct < 0 || selectedProduct > 4) {
+                selectedProduct = 1;
+            }
+        }
+    }
 
     private long getCurrentGameTime() {
         Minecraft mc = Minecraft.getInstance();
@@ -217,10 +337,32 @@ public class WarnGen {
     }
 
     public double getCurrentStormX() {
+        if (isSpcWatchMode() && phase == 0 && !selectedWatchCountyIds.isEmpty()) {
+            double sumX = 0;
+            int count = 0;
+            for (WorldCanvasData.County c : getSelectedWatchCounties()) {
+                for (WorldCanvasData.Vertex v : c.vertices) {
+                    sumX += v.x();
+                    count++;
+                }
+            }
+            if (count > 0) return sumX / count;
+        }
         return activeDotX();
     }
 
     public double getCurrentStormZ() {
+        if (isSpcWatchMode() && phase == 0 && !selectedWatchCountyIds.isEmpty()) {
+            double sumZ = 0;
+            int count = 0;
+            for (WorldCanvasData.County c : getSelectedWatchCounties()) {
+                for (WorldCanvasData.Vertex v : c.vertices) {
+                    sumZ += v.z();
+                    count++;
+                }
+            }
+            if (count > 0) return sumZ / count;
+        }
         return activeDotY();
     }
 
@@ -232,10 +374,11 @@ public class WarnGen {
         return dispVelY;
     }
 
-    public boolean hasStatus() { return phase > 0 || open; }
+    public boolean hasStatus() { return phase > 0 || open || !selectedWatchCountyIds.isEmpty(); }
 
     public void toggleOpen() {
         open = !open;
+        syncProductSelectionForMode();
 
         if (open && phase == 0) {
             this.freeDotX = radarPanX;
@@ -280,13 +423,14 @@ public class WarnGen {
         dispDotCX=0; dispDotCY=0; dispDotCFrame=-1;
         dispActiveDotNumber = 1;
         polyCreated=false; polyVertexCount=0;
+        selectedWatchCountyIds.clear();
         draggingDotIdx=-1; draggingVertex=-1;
         freeDotX=0; freeDotY=0;
         placedGameTime=-1L; placedRadarScan=-1L;
     }
 
     public void renderMapElements(GuiGraphics g, Font font) {
-        if (open || phase >= 1) renderDot(g, font);
+        if (!isSpcWatchMode() && (open || phase >= 1)) renderDot(g, font);
         if (phase >= 2) renderVector(g);
     }
 
@@ -311,6 +455,9 @@ public class WarnGen {
         selectedWind = 0;
         selectedHail = 0;
         selectedTorType = 1;
+        selectedWatchType = 0;
+        selectedWatchThreat = 1;
+        selectedWatchCTA = 0;
         hazardTornado = false;
         hazardDamage = false;
         warningDurationMinutes = 1;
@@ -324,6 +471,7 @@ public class WarnGen {
     public void renderUIElements(GuiGraphics g, Font font, int mouseX, int mouseY, int sw, int sh) {
         CaveUI.lastMouseX = mouseX;
         CaveUI.lastMouseY = mouseY;
+        syncProductSelectionForMode();
         if (open)        renderPanel(g, font, mouseX, mouseY, sw, sh);
         if (hasStatus()) renderBottomStatus(g, font, sw, sh);
         renderWarningTextScreen(g, mouseX, mouseY);
@@ -548,10 +696,11 @@ public class WarnGen {
 
     public int renderToolbarButton(GuiGraphics g, Font font, int x, int y, int height,
                                    double mouseX, double mouseY, float toolbarScale) {
-        int w = font.width("WarnGen") + 8, h = height - 4, by = y + 2;
+        String btnText = isSpcWatchMode() ? "SPC WatchGen" : "WarnGen";
+        int w = font.width(btnText) + 8, h = height - 4, by = y + 2;
         boolean hov = mouseX >= x && mouseX < x + w && mouseY >= by && mouseY < by + h;
         g.fill(x, by, x + w, by + h, 0xFFFFFF00);
-        g.drawString(font, "WarnGen", x + 4, by + (h - fh(font)) / 2, 0xFF000000, false);
+        g.drawString(font, btnText, x + 4, by + (h - fh(font)) / 2, 0xFF000000, false);
         if (hov) {
             g.fill(x-2, by-2, x+w+2, by-1,     0xFF00CCCC);
             g.fill(x-2, by+h+1, x+w+2, by+h+2, 0xFF00CCCC);
@@ -575,7 +724,8 @@ public class WarnGen {
         g.fill(ox,oy,ox+panelW,oy+1,PANEL_BDR); g.fill(ox,oy,ox+1,oy+panelH,PANEL_BDR);
         g.fill(ox+panelW-1,oy,ox+panelW,oy+panelH,PANEL_BDR); g.fill(ox,oy+panelH-1,ox+panelW,oy+panelH,PANEL_BDR);
         g.fill(ox+1,oy+1,ox+panelW-1,oy+TITLE_H,PANEL_TITLE);
-        g.drawString(font,"WarnGen",ox+5,oy+(TITLE_H-fh(font))/2,WHITE,false);
+        String panelTitle = isSpcWatchMode() ? "WarnGen - SPC Watch Mode" : "WarnGen";
+        g.drawString(font,panelTitle,ox+5,oy+(TITLE_H-fh(font))/2,WHITE,false);
 
         int cbX=ox+panelW-13,cbY=oy+2;
         g.fill(cbX,cbY,cbX+10,cbY+10,0xFFCC2020); g.drawString(font,"\u00D7",cbX+2,cbY+1,WHITE,false);
@@ -593,7 +743,9 @@ public class WarnGen {
 
         cy = renderTopToolsSection(g, font, ox, cy, panelW);
         cy = renderInstructionsSection(g, font, ox, cy, panelW);
-        cy = renderRedrawSection(g, font, ox, cy, panelW);
+        if (!isSpcWatchMode()) {
+            cy = renderRedrawSection(g, font, ox, cy, panelW);
+        }
         cy = renderProductTypeSection(g, font, ox, cy, panelW);
         cy = renderTimeRangeSection(g, font, ox, cy, panelW);
         cy = drawRightOptions(g, font, ox, cy, panelW);
@@ -627,6 +779,14 @@ public class WarnGen {
         int cx = ox + CONTENT_X;
         g.drawString(font, "Instructions:", cx, cy, TEXT_NORMAL, false);
         cy += fh(font);
+        if (isSpcWatchMode()) {
+            g.drawString(font, "Right-click Counties on Map to Add/Remove", cx, cy, TEXT_GRAY, false);
+            cy += fh(font);
+            g.drawString(font, "Selected Watch Counties: " + selectedWatchCountyIds.size(), cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            sep(g, ox, cy);
+            return cy + 4;
+        }
         g.drawString(font, "Move Centroid to Storm", cx, cy, TEXT_GRAY, false);
         cy += fh(font);
         g.drawString(font, "in any Frame", cx, cy, TEXT_GRAY, false);
@@ -644,6 +804,15 @@ public class WarnGen {
 
     private int renderTopToolsSection(GuiGraphics g, Font font, int ox, int cy, int panelW) {
         int cx = ox + CONTENT_X;
+
+        if (isSpcWatchMode()) {
+            g.drawString(font, "Watch County Selection", cx, cy, TEXT_NORMAL, false);
+            int rowY = cy + fh(font) + 4;
+            flatBtn(g, font, cx, rowY, 95, 14, "Clear Counties", "reset_tracking");
+            cy = rowY + 18;
+            sep(g, ox, cy);
+            return cy + 4;
+        }
 
         int col1 = cx;
         int col2 = cx + 100;
@@ -695,7 +864,7 @@ public class WarnGen {
         g.drawString(font, "Time Range / Duration", cx, cy, TEXT_NORMAL, false);
         cy += fh(font) + 2;
 
-        String currentLabel = (warningDurationMinutes * 2) + " minutes";
+        String currentLabel = getEffectiveDurationMinutes() + " minutes";
 
         flatBtn(g, font, cx, cy, 140, 14, currentLabel, "duration_dropdown_toggle");
         cy += 16;
@@ -706,8 +875,9 @@ public class WarnGen {
                 int bg = isSelected ? 0xFF3B78D4 : PANEL_BG;
                 int fg = isSelected ? WHITE : TEXT_NORMAL;
 
+                int mins = isSpcWatchMode() ? WATCH_DURATION_OPTIONS[m - 1] : (m * 2);
                 g.fill(cx, cy, cx + 140, cy + 12, bg);
-                g.drawString(font, (m * 2) + " minutes", cx + 4, cy + 2, fg, false);
+                g.drawString(font, mins + " minutes", cx + 4, cy + 2, fg, false);
                 checkboxPositions.put("duration_opt_" + m, new int[]{cx, cy, 140, 12});
                 cy += 13;
             }
@@ -725,7 +895,9 @@ public class WarnGen {
         int cx = ox + CONTENT_X;
         g.drawString(font, "Product type", cx, cy, TEXT_NORMAL, false);
         cy += fh(font) + 2;
-        String[] products = { "Tornado", "Severe Thunderstorm", "Special Weather Statement", "Flash Flood Warning", "Other:" };
+        String[] products = isSpcWatchMode()
+                ? new String[]{ "Tornado Watch", "Severe Thunderstorm Watch", "Flash Flood Watch" }
+                : new String[]{ "Tornado", "Severe Thunderstorm", "Special Weather Statement", "Flash Flood Warning", "Other:" };
         for (int i = 0; i < products.length; i++) {
             drawRadio(g, font, cx + 4, cy + 4, selectedProduct == i, products[i], "product_" + i);
             cy += fh(font) + 1;
@@ -748,6 +920,79 @@ public class WarnGen {
     private int drawRightOptions(GuiGraphics g, Font font, int ox, int cy, int pw) {
         int cx = ox + CONTENT_X;
         int listWidth = pw - CONTENT_X - 10;
+
+        if (isSpcWatchMode()) {
+            cy += 4;
+            g.drawString(font, "TYPE OF WATCH", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWatchType == 0, "STANDARD SPC WATCH", "wtype_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWatchType == 1, "PARTICULARLY DANGEROUS SITUATION (PDS WATCH)", "wtype_1"); cy += fh(font) + 2;
+
+            if (selectedProduct == 0) {
+                cy += 4;
+                g.drawString(font, "PRIMARY WATCH THREATS (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
+                cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWatchThreat == 0, "Several tornadoes likely", "wthreat_0"); cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWatchThreat == 1, "Tornadoes, large hail, and damaging winds", "wthreat_1"); cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWatchThreat == 2, "Intense tornadoes and widespread wind damage", "wthreat_2"); cy += fh(font) + 2;
+
+                cy += 4;
+                g.drawString(font, "MAX HAIL SIZE (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
+                cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 0,  "NO HAIL",                         "hail_0");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 2,  "Quarter size hail (1\")",         "hail_2");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 4,  "Ping pong size hail (1 1/2\")",   "hail_4");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 5,  "Golf ball size hail (1 3/4\")",   "hail_5");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 6,  "Two Inch hail (2\")",             "hail_6");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 8,  "Baseball size hail (2 3/4\")",    "hail_8");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 10, "Softball size hail (4\")",        "hail_10"); cy += fh(font) + 2;
+            } else if (selectedProduct == 1) {
+                cy += 4;
+                g.drawString(font, "THREAT (CHOOSE UP TO 1 EACH WIND/HAIL)", cx, cy, PANEL_TITLE, false);
+                cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWind == 1, "60 mph wind gusts", "wind_1");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWind == 2, "70 mph wind gusts", "wind_2");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWind == 3, "80 mph wind gusts", "wind_3");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWind == 4, "90 mph wind gusts", "wind_4");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWind == 5, "100 mph wind gusts", "wind_5"); cy += fh(font) + 2;
+
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 2,  "Quarter size hail (1\")",         "hail_2");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 4,  "Ping pong size hail (1 1/2\")",   "hail_4");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 5,  "Golf ball size hail (1 3/4\")",   "hail_5");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 6,  "Two Inch hail (2\")",             "hail_6");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 8,  "Baseball size hail (2 3/4\")",    "hail_8");  cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedHail == 10, "Softball size hail (4\")",        "hail_10"); cy += fh(font) + 2;
+
+                cy += 4;
+                g.drawString(font, "ISOLATED TORNADO POTENTIAL", cx, cy, PANEL_TITLE, false);
+                cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, tornadoTag, "INCLUDE ISOLATED TORNADO RISK IN WATCH", "tornado_tag"); cy += fh(font) + 2;
+            } else {
+                cy += 4;
+                g.drawString(font, "PRIMARY WATCH THREATS (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
+                cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWatchThreat == 0, "Training thunderstorms with heavy rainfall", "wthreat_0"); cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWatchThreat == 1, "Rapid runoff and low-lying area flooding", "wthreat_1"); cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedWatchThreat == 2, "Significant flash flooding possible", "wthreat_2"); cy += fh(font) + 2;
+            }
+
+            cy += 4;
+            g.drawString(font, "LOCATIONS IMPACTED", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedLocations == 0, "Select for pathcast",                    "loc_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedLocations == 1, "Select for a list of cities",            "loc_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedLocations == 2, "Special heads-up for large event/venue", "loc_2"); cy += fh(font) + 2;
+
+            cy += 4;
+            g.drawString(font, "WATCH CALLS TO ACTION (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWatchCTA == 0, "Standard Watch - Review safety plan & monitor sky", "wcta_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWatchCTA == 1, "PDS Watch - Conditions favorable for destructive storms", "wcta_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, selectedWatchCTA == 2, "Keep multiple ways to receive warnings active", "wcta_2"); cy += fh(font) + 2;
+
+            cy += 4; sep(g, ox, cy); cy += 4;
+            return cy;
+        }
 
         if (selectedProduct == 0) {
             cy += 4;
@@ -921,7 +1166,9 @@ public class WarnGen {
     private void renderBottomStatus(GuiGraphics g, Font font, int sw, int sh) {
         g.pose().pushMatrix();
         g.pose().scale(PANEL_SCALE, PANEL_SCALE);
-        String s = "Warngen";
+        String s = isSpcWatchMode()
+                ? "Warngen (SPC - " + selectedWatchCountyIds.size() + " counties)"
+                : "Warngen";
         g.drawString(font, s, (int)((sw - 4) / PANEL_SCALE) - font.width(s), (int)((sh - fh(font) - 2) / PANEL_SCALE), WHITE, false);
         g.pose().popMatrix();
     }
@@ -932,6 +1179,13 @@ public class WarnGen {
         if (inRect(screenX,screenY,btnPrevX, btnPrevY, btnPrevW, btnPrevH))  { prevFrame();  return true; }
         if (inRect(screenX,screenY,btnNextX, btnNextY, btnNextW, btnNextH))  { nextFrame();  return true; }
         if (inRect(screenX,screenY,btnLastX, btnLastY, btnLastW, btnLastH))  { lastFrame();  return true; }
+
+        if (button == 1 && isSpcWatchMode() && screenY >= mapAreaY) {
+            boolean insideOpenPanel = open && hitPanel(screenX, screenY, 0, 0, panelW, panelH);
+            if (!insideOpenPanel && toggleWatchCountyAt(worldX, worldY)) {
+                return true;
+            }
+        }
 
         if (button == 2 && polyCreated && selectedEditMode != 1) {
             for (int i=0; i<polyVertexCount; i++) {
@@ -981,17 +1235,36 @@ public class WarnGen {
                 double lx = screenX / PANEL_SCALE;
                 double ly = screenY / PANEL_SCALE;
                 int oy = (int)(panelY / PANEL_SCALE);
+                int contentTop = oy + TITLE_H;
+                int contentBottom = oy + panelH - 20;
 
                 for (java.util.Map.Entry<String, int[]> entry : checkboxPositions.entrySet()) {
                     String id = entry.getKey();
                     int[] pos = entry.getValue();
                     int cbX = pos[0], cbY = pos[1], cbW = pos[2], cbH = pos[3];
 
-                    double checkY = (cbY >= oy + panelH - 20) ? ly : ly + scrollOffset;
+                    boolean isFooterBtn = id.equals("create_text") || id.equals("close_panel");
+                    if (!isFooterBtn && (ly < contentTop || ly >= contentBottom)) {
+                        continue;
+                    }
+
+                    double checkY = isFooterBtn ? ly : ly + scrollOffset;
 
                     if (lx >= cbX && lx < cbX + cbW && checkY >= cbY && checkY < cbY + cbH) {
                         if (id.startsWith("product_")) {
                             selectedProduct = Integer.parseInt(id.substring(8));
+                            return true;
+                        }
+                        if (id.startsWith("wtype_")) {
+                            selectedWatchType = Integer.parseInt(id.substring(6));
+                            return true;
+                        }
+                        if (id.startsWith("wthreat_")) {
+                            selectedWatchThreat = Integer.parseInt(id.substring(8));
+                            return true;
+                        }
+                        if (id.startsWith("wcta_")) {
+                            selectedWatchCTA = Integer.parseInt(id.substring(5));
                             return true;
                         }
                         if (id.startsWith("tor_")) {
@@ -1073,7 +1346,7 @@ public class WarnGen {
         }
 
         double hitRadius = 15 / radarZoom;
-        if ((open || phase >= 1) && selectedEditMode != 0
+        if (!isSpcWatchMode() && (open || phase >= 1) && selectedEditMode != 0
                 && Math.abs(worldX - activeDotX()) <= hitRadius
                 && Math.abs(worldY - activeDotY()) <= hitRadius) {
             draggingDotIdx = 0;

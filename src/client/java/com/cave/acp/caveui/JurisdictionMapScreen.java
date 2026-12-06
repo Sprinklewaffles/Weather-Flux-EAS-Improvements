@@ -31,9 +31,10 @@ public class JurisdictionMapScreen extends Screen {
     private final int anchorChunkX;
     private final int anchorChunkZ;
 
+    private final int autoWarnGenMode;
+
     private String jurisName;
     private final Set<String> selectedCountyIds = new LinkedHashSet<>();
-    private final boolean autoWarnGen;
 
     private EditBox nameBox;
 
@@ -54,7 +55,7 @@ public class JurisdictionMapScreen extends Screen {
             BlockPos broadcasterPos,
             String jurisName,
             List<String> initialSelectedCountyIds,
-            boolean autoWarnGen
+            int autoWarnGenMode
     ) {
         super(Component.literal("Edit Jurisdiction Area"));
         this.parent = parent;
@@ -65,7 +66,7 @@ public class JurisdictionMapScreen extends Screen {
         if (initialSelectedCountyIds != null) {
             this.selectedCountyIds.addAll(initialSelectedCountyIds);
         }
-        this.autoWarnGen = autoWarnGen;
+        this.autoWarnGenMode = autoWarnGenMode;
     }
 
     @Override
@@ -98,10 +99,13 @@ public class JurisdictionMapScreen extends Screen {
             com.cave.acp.BroadcasterAwipsClientNetwork.applySync(
                     new com.cave.acp.network.BroadcasterAwipsNetwork.SyncBroadcasterAwipsPayload(
                             this.broadcasterPos,
+                            false,
+                            true,
                             this.jurisName,
                             savedIds,
-                            this.autoWarnGen,
-                            List.of()
+                            this.autoWarnGenMode,
+                            java.util.List.copyOf(com.cave.acp.BroadcasterAwipsClientNetwork.getSuppressedCountyIds()),
+                            java.util.List.of()
                     )
             );
             ClientPlayNetworking.send(new BroadcasterAwipsActionPayload(
@@ -110,7 +114,7 @@ public class JurisdictionMapScreen extends Screen {
                     -1,
                     this.jurisName,
                     savedIds,
-                    this.autoWarnGen
+                    this.autoWarnGenMode
             ));
             if (this.minecraft != null) {
                 this.minecraft.setScreen(this.parent);

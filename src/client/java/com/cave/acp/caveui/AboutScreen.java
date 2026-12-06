@@ -25,8 +25,6 @@ public class AboutScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(graphics);
-
         Font font = this.font;
 
         boxX = (width - BOX_W) / 2;

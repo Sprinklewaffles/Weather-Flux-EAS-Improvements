@@ -10,12 +10,15 @@ import com.weatherflux.block.EasBroadcasterBlockEntity;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -24,22 +27,31 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.context.BlockPlaceContext;
 
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.material.MapColor;
 
 import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public final class AwipsCavePlugin implements ModInitializer {
 
@@ -94,6 +106,21 @@ public final class AwipsCavePlugin implements ModInitializer {
         return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static BlockState buildBroadcasterPlacementState(Block block, BlockPlaceContext ctx) {
+        BlockState state = block.defaultBlockState();
+        Direction facing = ctx.getHorizontalDirection().getOpposite();
+        for (Property<?> prop : state.getProperties()) {
+            if (prop.getName().equals("facing") && prop.getValueClass() == Direction.class) {
+                if (prop.getPossibleValues().contains(facing)) {
+                    state = state.setValue((Property) prop, facing);
+                }
+                break;
+            }
+        }
+        return state;
+    }
+
     @Override
     public void onInitialize() {
         CaveNetwork.registerCommon();
@@ -114,11 +141,56 @@ public final class AwipsCavePlugin implements ModInitializer {
                                         return 1;
                                     })
                             )
+                            .then(Commands.literal("spc")
+                                    .then(Commands.argument("player", EntityArgument.player())
+                                            .executes(ctx -> {
+                                                ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+                                                boolean granted = BroadcasterAwipsData.grantSpcRole(target.getUUID());
+                                                BlockPos boundPos = BroadcasterAwipsData.findBoundBroadcasterForPlayer(target.getUUID());
+                                                BroadcasterAwipsNetwork.sendSyncToPlayer(target, boundPos);
+                                                if (granted) {
+                                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                                            "§aGranted SPC role to " + target.getGameProfile().name() + "."
+                                                    ), true);
+                                                    target.sendSystemMessage(Component.literal(
+                                                            "§b[AWIPS] You have been granted the SPC role."
+                                                    ));
+                                                } else {
+                                                    ctx.getSource().sendSuccess(() -> Component.literal(
+                                                            "§e" + target.getGameProfile().name() + " already has the SPC role."
+                                                    ), false);
+                                                }
+                                                return 1;
+                                            })
+                                            .then(Commands.literal("revoke")
+                                                    .executes(ctx -> {
+                                                        ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+                                                        boolean revoked = BroadcasterAwipsData.revokeSpcRole(target.getUUID());
+                                                        BlockPos boundPos = BroadcasterAwipsData.findBoundBroadcasterForPlayer(target.getUUID());
+                                                        BroadcasterAwipsNetwork.sendSyncToPlayer(target, boundPos);
+                                                        if (revoked) {
+                                                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                                                    "§cRevoked SPC role from " + target.getGameProfile().name() + "."
+                                                            ), true);
+                                                            target.sendSystemMessage(Component.literal(
+                                                                    "§c[AWIPS] Your SPC role was revoked."
+                                                            ));
+                                                        } else {
+                                                            ctx.getSource().sendSuccess(() -> Component.literal(
+                                                                    "§e" + target.getGameProfile().name() + " does not have the SPC role."
+                                                            ), false);
+                                                        }
+                                                        return 1;
+                                                    })
+                                            )
+                                    )
+                            )
             );
         });
 
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             ItemStack stack = player.getItemInHand(hand);
+
             if (player.isShiftKeyDown() && stack.is(AWIPS_CAVE_LAPTOP_ITEM)) {
                 BlockPos pos = hitResult.getBlockPos().immutable();
                 if ((Object) world.getBlockState(pos).getBlock() instanceof EasBroadcasterBlock) {
@@ -133,21 +205,140 @@ public final class AwipsCavePlugin implements ModInitializer {
                             tag.putInt("BoundEasX", pos.getX());
                             tag.putInt("BoundEasY", pos.getY());
                             tag.putInt("BoundEasZ", pos.getZ());
+                            tag.putString("BoundOwnerUuid", serverPlayer.getUUID().toString());
                             stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
 
                             BroadcasterAwipsData.bindPlayerTerminal(pos, serverPlayer.getUUID(), serverPlayer.getName().getString(), null);
 
-                            serverPlayer.sendSystemMessage(Component.literal("§aBound CAVE Laptop to EAS Broadcaster (" + broadcaster.name() + ") at " + pos.toShortString()));
+                            if (world instanceof ServerLevel serverLevel) {
+                                for (ServerPlayer online : serverLevel.getServer().getPlayerList().getPlayers()) {
+                                    BroadcasterAwipsNetwork.sendSyncToPlayer(online, pos);
+                                }
+                            } else {
+                                BroadcasterAwipsNetwork.sendSyncToPlayer(serverPlayer, pos);
+                            }
+
+                            String displayName = BroadcasterAwipsData.getEffectiveBroadcasterName(pos);
+                            serverPlayer.sendSystemMessage(Component.literal("§aBound CAVE Laptop to EAS Broadcaster (" + displayName + ") at " + pos.toShortString()));
                         }
                     }
                     return InteractionResult.SUCCESS;
                 }
             }
+
+            if (stack.getItem() instanceof BlockItem blockItem && (Object) blockItem.getBlock() instanceof EasBroadcasterBlock easBlock) {
+                BlockPlaceContext placeCtx = new BlockPlaceContext(player, hand, stack, hitResult);
+                BlockPos targetPos = placeCtx.getClickedPos().immutable();
+
+                if (!world.getBlockState(targetPos).canBeReplaced(placeCtx)) {
+                    return InteractionResult.PASS;
+                }
+
+                int radius = (int) Math.ceil(BroadcasterAwipsData.SPC_WFO_PROXIMITY_BLOCKS);
+                double maxDistSq = BroadcasterAwipsData.SPC_WFO_PROXIMITY_BLOCKS * BroadcasterAwipsData.SPC_WFO_PROXIMITY_BLOCKS;
+                List<BlockPos> nearbyWorldBroadcasters = new ArrayList<>();
+                for (BlockPos scanPos : BlockPos.betweenClosed(
+                        targetPos.offset(-radius, -16, -radius),
+                        targetPos.offset(radius, 16, radius))) {
+                    if (!scanPos.equals(targetPos)
+                            && scanPos.distSqr(targetPos) <= maxDistSq
+                            && (Object) world.getBlockState(scanPos).getBlock() instanceof EasBroadcasterBlock) {
+                        nearbyWorldBroadcasters.add(scanPos.immutable());
+                    }
+                }
+
+                if (!nearbyWorldBroadcasters.isEmpty()) {
+                    if (world.isClientSide()) {
+                        return InteractionResult.SUCCESS;
+                    }
+                    if (world instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer) {
+                        if (nearbyWorldBroadcasters.size() >= 2) {
+                            serverPlayer.sendSystemMessage(Component.literal(
+                                    "§c[AWIPS] This WFO already has both a WFO and SPC broadcaster."
+                            ));
+                            return InteractionResult.FAIL;
+                        }
+
+                        BlockPos existingPos = nearbyWorldBroadcasters.get(0);
+                        BroadcasterAwipsData.BroadcasterConfig existingCfg = BroadcasterAwipsData.getOrCreate(existingPos);
+                        BlockPos globalSpc = BroadcasterAwipsData.findActiveSpcBroadcasterPos();
+
+                        BlockState placeState = buildBroadcasterPlacementState(easBlock, placeCtx);
+
+                        if (!existingCfg.spcMode) {
+                            if (globalSpc != null) {
+                                serverPlayer.sendSystemMessage(Component.literal(
+                                        "§c[AWIPS] Another WFO already owns the server's only SPC broadcaster at " + globalSpc.toShortString() + "."
+                                ));
+                                return InteractionResult.FAIL;
+                            }
+                            if (!BroadcasterAwipsData.hasSpcRole(serverPlayer.getUUID())) {
+                                serverPlayer.sendSystemMessage(Component.literal(
+                                        "§c[AWIPS] Only one WFO broadcaster is allowed per office unless you have the SPC role to place the SPC broadcaster."
+                                ));
+                                return InteractionResult.FAIL;
+                            }
+
+                            if (serverLevel.setBlock(targetPos, placeState, Block.UPDATE_ALL)) {
+                                easBlock.setPlacedBy(serverLevel, targetPos, placeState, serverPlayer, stack);
+                                if (!serverPlayer.getAbilities().instabuild) {
+                                    stack.shrink(1);
+                                }
+                                SoundType sound = placeState.getSoundType();
+                                serverLevel.playSound(null, targetPos, sound.getPlaceSound(), SoundSource.BLOCKS,
+                                        (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+
+                                BroadcasterAwipsData.SpcToggleResult res = BroadcasterAwipsData.toggleBroadcasterSpcMode(serverLevel, targetPos);
+                                if (res == BroadcasterAwipsData.SpcToggleResult.ENABLED) {
+                                    String wfoName = BroadcasterAwipsData.getEffectiveBroadcasterName(targetPos);
+                                    serverPlayer.sendSystemMessage(Component.literal(
+                                            "§b[AWIPS] Placed SPC Broadcaster co-located with WFO §f" + wfoName + "§b."
+                                    ));
+                                }
+                                for (ServerPlayer online : serverLevel.getServer().getPlayerList().getPlayers()) {
+                                    BroadcasterAwipsNetwork.sendSyncToPlayer(online, targetPos);
+                                }
+                                return InteractionResult.SUCCESS;
+                            }
+                        } else {
+                            if (serverLevel.setBlock(targetPos, placeState, Block.UPDATE_ALL)) {
+                                easBlock.setPlacedBy(serverLevel, targetPos, placeState, serverPlayer, stack);
+                                if (!serverPlayer.getAbilities().instabuild) {
+                                    stack.shrink(1);
+                                }
+                                SoundType sound = placeState.getSoundType();
+                                serverLevel.playSound(null, targetPos, sound.getPlaceSound(), SoundSource.BLOCKS,
+                                        (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+
+                                BroadcasterAwipsData.getOrCreate(targetPos);
+                                BroadcasterAwipsData.syncSpcNameWithNearbyWfo(serverLevel, targetPos);
+                                for (ServerPlayer online : serverLevel.getServer().getPlayerList().getPlayers()) {
+                                    BroadcasterAwipsNetwork.sendSyncToPlayer(online, targetPos);
+                                    BroadcasterAwipsNetwork.sendSyncToPlayer(online, existingPos);
+                                }
+                                return InteractionResult.SUCCESS;
+                            }
+                        }
+                    }
+                }
+            }
+
             return InteractionResult.PASS;
+        });
+
+        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
+            if (!world.isClientSide() && (Object) state.getBlock() instanceof EasBroadcasterBlock && world instanceof ServerLevel serverLevel) {
+                BroadcasterAwipsData.onBroadcasterRemoved(serverLevel, pos.immutable());
+                for (ServerPlayer online : serverLevel.getServer().getPlayerList().getPlayers()) {
+                    BlockPos boundPos = BroadcasterAwipsData.findBoundBroadcasterForPlayer(online.getUUID());
+                    BroadcasterAwipsNetwork.sendSyncToPlayer(online, boundPos);
+                }
+            }
         });
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             WorldCanvasData.ensureLoaded();
+            BroadcasterAwipsData.ensureLoaded();
             LOGGER.info("AWIPS CAVE Plugin loaded on Fabric");
         });
     }
