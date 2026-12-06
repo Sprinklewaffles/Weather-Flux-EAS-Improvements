@@ -146,4 +146,17 @@ public final class WorldMapTerrainCache {
         Integer color = UNIFIED_CHUNK_CACHE.get(ChunkPos.asLong(chunkX, chunkZ));
         return color != null ? color : 0xFF14181E;
     }
+
+    public static synchronized void clear() {
+        UNIFIED_CHUNK_CACHE.clear();
+        CLIENT_COUNTIES.clear();
+        CLIENT_TOWNS.clear();
+        CLIENT_JURIS_COUNTY_IDS.clear();
+        clientJurisName = "OVERWORLD WFO";
+        clientJurisSynced = false;
+        lastRequestTimeMs = 0L;
+        lastReqChunkX = Integer.MIN_VALUE;
+        lastReqChunkZ = Integer.MIN_VALUE;
+        revision++;
+    }
 }

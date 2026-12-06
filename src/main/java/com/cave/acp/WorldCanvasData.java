@@ -5,6 +5,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.storage.LevelResource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,8 +49,32 @@ public final class WorldCanvasData {
     private static final List<County> COUNTIES = new ArrayList<>();
     private static final List<Town> TOWNS = new ArrayList<>();
     private static boolean loaded = false;
+    private static Path activeWorldDir = null;
+
+    public static synchronized void bindServer(MinecraftServer server) {
+        COUNTIES.clear();
+        TOWNS.clear();
+        loaded = false;
+        activeWorldDir = server != null
+                ? server.getWorldPath(LevelResource.ROOT).resolve("data").resolve("awipscaveplugin")
+                : null;
+        ensureLoaded();
+    }
+
+    public static synchronized void unbindServer() {
+        if (loaded && activeWorldDir != null) {
+            save();
+        }
+        COUNTIES.clear();
+        TOWNS.clear();
+        loaded = false;
+        activeWorldDir = null;
+    }
 
     private static Path getSavePath() {
+        if (activeWorldDir != null) {
+            return activeWorldDir.resolve("worldcanvas.nbt");
+        }
         return FabricLoader.getInstance().getConfigDir().resolve("awipscaveplugin_worldcanvas.nbt");
     }
 

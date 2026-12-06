@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.Reader;
 import java.io.Writer;
@@ -102,13 +103,39 @@ public final class BroadcasterAwipsData {
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path SAVE_PATH = FabricLoader.getInstance()
-            .getConfigDir()
-            .resolve("awipscaveplugin_broadcasters.json");
-
     private static final Map<BlockPos, BroadcasterConfig> CONFIGS = new HashMap<>();
     private static final Set<UUID> SPC_ROLE_PLAYERS = new LinkedHashSet<>();
     private static boolean loaded = false;
+    private static Path activeWorldDir = null;
+
+    public static synchronized void bindServer(MinecraftServer server) {
+        CONFIGS.clear();
+        SPC_ROLE_PLAYERS.clear();
+        loaded = false;
+        activeWorldDir = server != null
+                ? server.getWorldPath(LevelResource.ROOT).resolve("data").resolve("awipscaveplugin")
+                : null;
+        ensureLoaded();
+    }
+
+    public static synchronized void unbindServer() {
+        if (loaded && activeWorldDir != null) {
+            save();
+        }
+        CONFIGS.clear();
+        SPC_ROLE_PLAYERS.clear();
+        loaded = false;
+        activeWorldDir = null;
+    }
+
+    private static Path getSavePath() {
+        if (activeWorldDir != null) {
+            return activeWorldDir.resolve("broadcasters.json");
+        }
+        return FabricLoader.getInstance()
+                .getConfigDir()
+                .resolve("awipscaveplugin_broadcasters.json");
+    }
 
     public static int clampAutoWarnMode(int mode) {
         if (mode < AUTO_WARN_ON || mode > AUTO_WARN_OFF) {
@@ -145,9 +172,10 @@ public final class BroadcasterAwipsData {
         loaded = true;
         CONFIGS.clear();
         SPC_ROLE_PLAYERS.clear();
-        if (!Files.exists(SAVE_PATH)) return;
+        Path savePath = getSavePath();
+        if (!Files.exists(savePath)) return;
 
-        try (Reader reader = Files.newBufferedReader(SAVE_PATH)) {
+        try (Reader reader = Files.newBufferedReader(savePath)) {
             PersistedRoot root = GSON.fromJson(reader, PersistedRoot.class);
             if (root == null) return;
             if (root.spcRoleUuids != null) {
@@ -214,7 +242,8 @@ public final class BroadcasterAwipsData {
 
     private static synchronized void save() {
         try {
-            Files.createDirectories(SAVE_PATH.getParent());
+            Path savePath = getSavePath();
+            Files.createDirectories(savePath.getParent());
             PersistedRoot root = new PersistedRoot();
             for (UUID uuid : SPC_ROLE_PLAYERS) {
                 root.spcRoleUuids.add(uuid.toString());
@@ -248,7 +277,7 @@ public final class BroadcasterAwipsData {
                 }
                 root.configs.add(pc);
             }
-            try (Writer writer = Files.newBufferedWriter(SAVE_PATH)) {
+            try (Writer writer = Files.newBufferedWriter(savePath)) {
                 GSON.toJson(root, writer);
             }
         } catch (Exception e) {
@@ -684,6 +713,7 @@ public final class BroadcasterAwipsData {
                                     tag.remove("BoundEasY");
                                     tag.remove("BoundEasZ");
                                     tag.remove("BoundOwnerUuid");
+                                    tag.remove("BoundOwnerName");
                                     stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
                                 }
                             }

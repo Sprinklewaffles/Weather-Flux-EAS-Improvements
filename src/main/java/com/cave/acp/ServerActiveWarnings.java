@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.Reader;
 import java.io.Writer;
@@ -64,22 +65,47 @@ public final class ServerActiveWarnings {
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path SAVE_PATH = FabricLoader.getInstance()
-            .getConfigDir()
-            .resolve("awipscaveplugin_active_warnings.json");
-
     private static final List<ActiveWarning> ACTIVE = new ArrayList<>();
     private static boolean loaded = false;
+    private static Path activeWorldDir = null;
+
+    public static synchronized void bindServer(MinecraftServer server) {
+        ACTIVE.clear();
+        loaded = false;
+        activeWorldDir = server != null
+                ? server.getWorldPath(LevelResource.ROOT).resolve("data").resolve("awipscaveplugin")
+                : null;
+        ensureLoaded();
+    }
+
+    public static synchronized void unbindServer() {
+        if (loaded && activeWorldDir != null) {
+            save();
+        }
+        ACTIVE.clear();
+        loaded = false;
+        activeWorldDir = null;
+    }
+
+    private static Path getSavePath() {
+        if (activeWorldDir != null) {
+            return activeWorldDir.resolve("active_warnings.json");
+        }
+        return FabricLoader.getInstance()
+                .getConfigDir()
+                .resolve("awipscaveplugin_active_warnings.json");
+    }
 
     public static synchronized void ensureLoaded() {
         if (loaded) return;
         loaded = true;
         ACTIVE.clear();
-        if (!Files.exists(SAVE_PATH)) return;
+        Path savePath = getSavePath();
+        if (!Files.exists(savePath)) return;
 
         long now = System.currentTimeMillis();
         boolean pruned = false;
-        try (Reader reader = Files.newBufferedReader(SAVE_PATH)) {
+        try (Reader reader = Files.newBufferedReader(savePath)) {
             PersistedRoot root = GSON.fromJson(reader, PersistedRoot.class);
             if (root != null && root.warnings != null) {
                 for (PersistedWarning pw : root.warnings) {
@@ -115,7 +141,8 @@ public final class ServerActiveWarnings {
 
     private static synchronized void save() {
         try {
-            Files.createDirectories(SAVE_PATH.getParent());
+            Path savePath = getSavePath();
+            Files.createDirectories(savePath.getParent());
             PersistedRoot root = new PersistedRoot();
             for (ActiveWarning w : ACTIVE) {
                 PersistedWarning pw = new PersistedWarning();
@@ -132,7 +159,7 @@ public final class ServerActiveWarnings {
                 pw.expiresAtMs = w.expiresAtMs();
                 root.warnings.add(pw);
             }
-            try (Writer writer = Files.newBufferedWriter(SAVE_PATH)) {
+            try (Writer writer = Files.newBufferedWriter(savePath)) {
                 GSON.toJson(root, writer);
             }
         } catch (Exception e) {

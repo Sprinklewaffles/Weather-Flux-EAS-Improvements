@@ -336,10 +336,17 @@ public final class AwipsCavePlugin implements ModInitializer {
             }
         });
 
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            WorldCanvasData.ensureLoaded();
-            BroadcasterAwipsData.ensureLoaded();
-            LOGGER.info("EAS Improvements Plugin loaded on Fabric");
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+            WorldCanvasData.bindServer(server);
+            BroadcasterAwipsData.bindServer(server);
+            ServerActiveWarnings.bindServer(server);
+            LOGGER.info("EAS Improvements Plugin bound to world save directory");
+        });
+
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            WorldCanvasData.unbindServer();
+            BroadcasterAwipsData.unbindServer();
+            ServerActiveWarnings.unbindServer();
         });
     }
 }
