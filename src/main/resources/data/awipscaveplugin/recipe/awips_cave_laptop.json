@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GGG",
+    "LSL",
+    "IRI"
+  ],
+  "key": {
+    "G": "minecraft:glass_pane",
+    "L": "minecraft:redstone_lamp",
+    "S": "weatherflux:weather_radar_station_large",
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone"
+  },
+  "result": {
+    "id": "awipscaveplugin:awips_cave_laptop",
+    "count": 1
+  }
+}
