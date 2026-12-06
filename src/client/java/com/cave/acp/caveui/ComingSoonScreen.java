@@ -25,7 +25,9 @@ public class ComingSoonScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        this.renderBackground(graphics);
+
+        // Dark translucent background (no blur).
+        graphics.fill(0, 0, width, height, 0x99000000);
 
         Font font = this.font;
 
@@ -36,24 +38,31 @@ public class ComingSoonScreen extends Screen {
         CaveWindow.drawCloseButton(graphics, font, boxX, boxY, BOX_W);
 
         int ty = boxY + CaveWindow.TITLE_H + 24;
-        graphics.drawString(font,
-                "This item is coming soon.",
-                boxX + 15, ty, CaveWindow.TEXT, false);
+
+        graphics.drawString(
+                font,
+                "This item is likely coming soon.",
+                boxX + 15,
+                ty,
+                CaveWindow.TEXT,
+                false
+        );
 
         okX = width / 2 - OK_W / 2;
         okY = boxY + BOX_H - 35;
 
-        CaveWindow.drawButton(graphics, font, mouseX, mouseY,
-                okX, okY, OK_W, OK_H, "Close");
-    }
-
-    private void renderBackground(GuiGraphics graphics) {
+        CaveWindow.drawButton(
+                graphics, font, mouseX, mouseY,
+                okX, okY, OK_W, OK_H, "Close"
+        );
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+
         double mouseX = event.x();
         double mouseY = event.y();
+
         if (CaveWindow.hitClose(mouseX, mouseY, boxX, boxY, BOX_W)
                 || CaveWindow.hit(mouseX, mouseY, okX, okY, OK_W, OK_H)) {
 

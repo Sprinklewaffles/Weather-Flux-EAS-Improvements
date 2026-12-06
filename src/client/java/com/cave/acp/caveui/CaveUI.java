@@ -70,7 +70,7 @@ public class CaveUI extends Screen {
             { "WarnGen", "NSharp", "Product Browser", "Text Workstation", "Graph Editor" },
             { "GFS", "NAM", "HRRR", "RAP", "ECMWF", "HRDPS" },
             { "Reflectivity", "Velocity", "Wind Speed", "Cloud Coverage", "CAPE", "0-6 km Shear", "0-1 km Helicity", "Significant Tornado Parameter" },
-            { "Political", "County", "States", "Highways", "Cities", "Rivers", "Topography" }
+            { "Political", "County", "States", "Highways", "Cities" }
     };
 
     private int openMenu = -1;
@@ -607,7 +607,20 @@ public class CaveUI extends Screen {
     private void handleMenuItem(String item) {
         assert minecraft != null;
 
-        if (openMenu == 6) {
+        if (openMenu==0) {
+            switch (item) {
+                case "About CAVE" -> minecraft.setScreen(new AboutScreen(minecraft.screen));
+                case "Exit" -> minecraft.setScreen(new ConfirmExitScreen(minecraft.screen));
+            }
+            return;
+        }
+
+        else if (openMenu==4 && item.equals("WarnGen")) {
+            warnGen.toggleOpen();
+            return;
+        }
+
+        else if (openMenu == 6) {
             switch (item) {
                 case "Reflectivity" -> radarMode = RadarMode.REFLECTIVITY;
                 case "Velocity"     -> radarMode = RadarMode.VELOCITY;
@@ -621,7 +634,7 @@ public class CaveUI extends Screen {
             return;
         }
 
-        if (openMenu == 7) {
+        else if (openMenu == 7) {
             switch (item) {
                 case "County" -> showCounties = !showCounties;
                 case "Cities" -> showTowns = !showTowns;
@@ -629,9 +642,8 @@ public class CaveUI extends Screen {
             return;
         }
 
-        if (openMenu==4 && item.equals("WarnGen")) {
-            warnGen.toggleOpen();
-            return;
+        else {
+            minecraft.setScreen(new ComingSoonScreen(minecraft.screen));
         }
     }
 
