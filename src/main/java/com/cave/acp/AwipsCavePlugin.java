@@ -153,7 +153,7 @@ public final class AwipsCavePlugin implements ModInitializer {
                                                             "§aGranted SPC role to " + target.getGameProfile().name() + "."
                                                     ), true);
                                                     target.sendSystemMessage(Component.literal(
-                                                            "§b[AWIPS] You have been granted the SPC role."
+                                                            "§b[EAS Improvements] You have been granted the SPC role."
                                                     ));
                                                 } else {
                                                     ctx.getSource().sendSuccess(() -> Component.literal(
@@ -173,7 +173,7 @@ public final class AwipsCavePlugin implements ModInitializer {
                                                                     "§cRevoked SPC role from " + target.getGameProfile().name() + "."
                                                             ), true);
                                                             target.sendSystemMessage(Component.literal(
-                                                                    "§c[AWIPS] Your SPC role was revoked."
+                                                                    "§c[EAS Improvements] Your SPC role was revoked."
                                                             ));
                                                         } else {
                                                             ctx.getSource().sendSuccess(() -> Component.literal(
@@ -254,7 +254,7 @@ public final class AwipsCavePlugin implements ModInitializer {
                     if (world instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer) {
                         if (nearbyWorldBroadcasters.size() >= 2) {
                             serverPlayer.sendSystemMessage(Component.literal(
-                                    "§c[AWIPS] This WFO already has both a WFO and SPC broadcaster."
+                                    "§c[EAS Improvements] This WFO already has both a WFO and SPC broadcaster."
                             ));
                             return InteractionResult.FAIL;
                         }
@@ -268,13 +268,13 @@ public final class AwipsCavePlugin implements ModInitializer {
                         if (!existingCfg.spcMode) {
                             if (globalSpc != null) {
                                 serverPlayer.sendSystemMessage(Component.literal(
-                                        "§c[AWIPS] Another WFO already owns the server's only SPC broadcaster at " + globalSpc.toShortString() + "."
+                                        "§c[EAS Improvements] Another WFO already owns the server's only SPC broadcaster at " + globalSpc.toShortString() + "."
                                 ));
                                 return InteractionResult.FAIL;
                             }
                             if (!BroadcasterAwipsData.hasSpcRole(serverPlayer.getUUID())) {
                                 serverPlayer.sendSystemMessage(Component.literal(
-                                        "§c[AWIPS] Only one WFO broadcaster is allowed per office unless you have the SPC role to place the SPC broadcaster."
+                                        "§c[EAS Improvements] Only one WFO broadcaster is allowed per office unless you have the SPC role to place the SPC broadcaster."
                                 ));
                                 return InteractionResult.FAIL;
                             }
@@ -292,7 +292,7 @@ public final class AwipsCavePlugin implements ModInitializer {
                                 if (res == BroadcasterAwipsData.SpcToggleResult.ENABLED) {
                                     String wfoName = BroadcasterAwipsData.getEffectiveBroadcasterName(targetPos);
                                     serverPlayer.sendSystemMessage(Component.literal(
-                                            "§b[AWIPS] Placed SPC Broadcaster co-located with WFO §f" + wfoName + "§b."
+                                            "§b[EAS Improvements] Placed SPC Broadcaster co-located with WFO §f" + wfoName + "§b."
                                     ));
                                 }
                                 for (ServerPlayer online : serverLevel.getServer().getPlayerList().getPlayers()) {
@@ -339,7 +339,7 @@ public final class AwipsCavePlugin implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             WorldCanvasData.ensureLoaded();
             BroadcasterAwipsData.ensureLoaded();
-            LOGGER.info("AWIPS CAVE Plugin loaded on Fabric");
+            LOGGER.info("EAS Improvements Plugin loaded on Fabric");
         });
     }
 }

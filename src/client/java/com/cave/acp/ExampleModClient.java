@@ -19,6 +19,6 @@ public final class ExampleModClient implements ClientModInitializer {
                 (payload, context) -> context.client().execute(() -> ClientWarningState.updateWarnings(payload.warnings())));
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 cave.register(dispatcher));
-        AwipsCavePlugin.LOGGER.info("AWIPS CAVE Plugin client initialized");
+        AwipsCavePlugin.LOGGER.info("EAS Improvements Plugin client initialized");
     }
 }
