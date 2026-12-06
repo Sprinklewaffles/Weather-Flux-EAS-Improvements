@@ -1,29 +1,36 @@
 package com.cave.acp.caveui;
 
-import com.weatherflux.client.radar.RadarMode;
-import com.weatherflux.client.radar.RadarField;
-import com.weatherflux.client.radar.RadarWarnings;
-import com.weatherflux.client.radar.CycloneWarnings;
+import com.cave.acp.AwipsCavePlugin;
+import com.mojang.blaze3d.platform.NativeImage;
 import com.weatherflux.client.ClientWeatherState;
+import com.weatherflux.client.radar.CycloneWarnings;
+import com.weatherflux.client.radar.RadarField;
+import com.weatherflux.client.radar.RadarMode;
+import com.weatherflux.client.radar.RadarWarnings;
 import com.weatherflux.config.WeatherConfig;
 import com.weatherflux.network.CycloneSnapshot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 
 import java.util.List;
 
 public final class CaveRadarRenderer {
 
-    private static final int STEP = 1;
+    private static final int STEP = 2;
     private static final float MARGIN = 1.5f;
     private static final long UPDATE_INTERVAL = 300L;
     private static final float MAX_ZOOM = 16.0f;
 
-    private int[] cache;
-    private int cacheRows;
-    private long lastScan = -1L;
+    private static final Identifier RADAR_TEX_ID = AwipsCavePlugin.id("cave_radar_sweep_tex");
+    private DynamicTexture radarTex;
+    private int texCols = 0;
+    private int texRows = 0;
 
+    private long lastScan = -1L;
     private float cacheScale = -1f;
 
     private float zoom = 1.0f;
@@ -34,6 +41,8 @@ public final class CaveRadarRenderer {
     private double cachePanY = 0;
     private int cacheRadX = 0;
     private int cacheRadY = 0;
+    private int cacheScanRadX = 0;
+    private int cacheScanRadY = 0;
     private RadarMode cacheMode = null;
 
     public long getLastScan() {
@@ -44,7 +53,10 @@ public final class CaveRadarRenderer {
         this.zoom = Math.min(zoom, MAX_ZOOM);
     }
 
-    public void setPan(double panX, double panY) { this.panX = panX; this.panY = panY; }
+    public void setPan(double panX, double panY) {
+        this.panX = panX;
+        this.panY = panY;
+    }
 
     public void render(GuiGraphics g,
                        int mapX, int mapY, int mapW, int mapH,
@@ -81,11 +93,13 @@ public final class CaveRadarRenderer {
         boolean timeElapsed = (gameTime - lastScan >= UPDATE_INTERVAL);
         boolean configChanged = cacheMode != mode || cacheRadX != radX || cacheRadY != radY;
 
-        if (cache == null || timeElapsed || configChanged) {
+        if (radarTex == null || timeElapsed || configChanged) {
             cachePanX = panX;
             cachePanY = panY;
             cacheRadX = radX;
             cacheRadY = radY;
+            cacheScanRadX = scanRadX;
+            cacheScanRadY = scanRadY;
             cacheMode = mode;
             cacheScale = maxScale;
 
@@ -93,46 +107,31 @@ public final class CaveRadarRenderer {
                 lastScan = gameTime;
             }
 
-            rescan(scanRadX, scanRadY, maxScale, centerX, centerZ, px, pz, gameTime, mode);
+            rescanToTexture(mc, scanRadX, scanRadY, maxScale, centerX, centerZ, px, pz, gameTime, mode);
         }
 
-        float factor = currentScale / cacheScale;
-        double offsetX = (cachePanX - panX) * currentScale;
-        double offsetY = (cachePanY - panY) * currentScale;
+        if (radarTex != null && texCols > 0 && texRows > 0) {
+            float factor = currentScale / cacheScale;
+            double offsetX = (cachePanX - panX) * currentScale;
+            double offsetY = (cachePanY - panY) * currentScale;
 
-        int rows = cacheRows;
+            int drawX0 = (int) Math.floor(cx - cacheScanRadX * factor + offsetX);
+            int drawY0 = (int) Math.floor(cy - cacheScanRadY * factor + offsetY);
+            int drawW = Math.max(1, (int) Math.ceil((texCols * STEP) * factor));
+            int drawH = Math.max(1, (int) Math.ceil((texRows * STEP) * factor));
 
-        for (int sx = -scanRadX; sx < scanRadX; sx += STEP) {
-            for (int sy = -scanRadY; sy < scanRadY; sy += STEP) {
-                int i = (sx + scanRadX) / STEP;
-                int j = (sy + scanRadY) / STEP;
-                int color = cache[i * rows + j];
-
-                if ((color >>> 24) >= 8) {
-                    double x0 = cx + sx * factor + offsetX;
-                    double y0 = cy + sy * factor + offsetY;
-                    double x1 = cx + (sx + STEP) * factor + offsetX;
-                    double y1 = cy + (sy + STEP) * factor + offsetY;
-
-                    int ix0 = (int) Math.floor(x0);
-                    int iy0 = (int) Math.floor(y0);
-                    int ix1 = (int) Math.ceil(x1);
-                    int iy1 = (int) Math.ceil(y1);
-
-                    if (ix1 >= mapX && ix0 <= mapX + mapW &&
-                            iy1 >= mapY && iy0 <= mapY + mapH) {
-
-                        int drawX0 = Math.max(mapX, ix0);
-                        int drawY0 = Math.max(mapY, iy0);
-                        int drawX1 = Math.min(mapX + mapW, ix1);
-                        int drawY1 = Math.min(mapY + mapH, iy1);
-
-                        if (drawX1 > drawX0 && drawY1 > drawY0) {
-                            g.fill(drawX0, drawY0, drawX1, drawY1, color);
-                        }
-                    }
-                }
-            }
+            g.blit(
+                    RenderPipelines.GUI_TEXTURED,
+                    RADAR_TEX_ID,
+                    drawX0,
+                    drawY0,
+                    0.0f,
+                    0.0f,
+                    drawW,
+                    drawH,
+                    drawW,
+                    drawH
+            );
         }
 
         if (showWarnings) {
@@ -140,26 +139,37 @@ public final class CaveRadarRenderer {
         }
     }
 
-    private void rescan(int radX, int radY, float scale, double centerX, double centerZ, double playerX, double playerZ, long now, RadarMode mode) {
-        int cols = 2 * radX / STEP + 2;
-        int rows = 2 * radY / STEP + 2;
-        cacheRows = rows;
+    private void rescanToTexture(Minecraft mc, int radX, int radY, float scale, double centerX, double centerZ, double playerX, double playerZ, long now, RadarMode mode) {
+        int cols = (2 * radX) / STEP + 1;
+        int rows = (2 * radY) / STEP + 1;
 
-        if (cache == null || cache.length != cols * rows) {
-            cache = new int[cols * rows];
+        if (radarTex == null || texCols != cols || texRows != rows) {
+            if (radarTex != null) {
+                radarTex.close();
+            }
+            texCols = cols;
+            texRows = rows;
+            radarTex = new DynamicTexture(() -> "CaveRadarSweepTex", cols, rows, false);
+            mc.getTextureManager().register(RADAR_TEX_ID, radarTex);
         }
+
+        NativeImage pixels = radarTex.getPixels();
+        if (pixels == null) return;
 
         float invScale = 1.0f / scale;
 
-        for (int sx = -radX; sx < radX; sx += STEP) {
-            for (int sy = -radY; sy < radY; sy += STEP) {
+        for (int j = 0; j < rows; j++) {
+            int sy = -radY + j * STEP;
+            double wz = centerZ + sy * invScale;
+            for (int i = 0; i < cols; i++) {
+                int sx = -radX + i * STEP;
                 double wx = centerX + sx * invScale;
-                double wz = centerZ + sy * invScale;
-                int i = (sx + radX) / STEP;
-                int j = (sy + radY) / STEP;
-                cache[i * rows + j] = RadarField.sampleColor(mode, playerX, playerZ, wx, wz, now);
+                int color = RadarField.sampleColor(mode, playerX, playerZ, wx, wz, now);
+                pixels.setPixel(i, j, (color >>> 24) >= 8 ? color : 0x00000000);
             }
         }
+
+        radarTex.upload();
     }
 
     private void drawWarnings(GuiGraphics g, int cx, int cy, int radX, int radY,
@@ -207,8 +217,11 @@ public final class CaveRadarRenderer {
             float cz1 = Math.min(sz1, maxRad);
 
             if (cx0 < cx1 && cz0 < cz1) {
-                float[][] clippedBox = { {cx0, cz0}, {cx1, cz0}, {cx1, cz1}, {cx0, cz1} };
-                fillPoly(g, clippedBox, cx, cy, cell.argb() & 0xFFFFFF | 0x38000000);
+                int x0 = Math.round(cx + cx0);
+                int y0 = Math.round(cy + cz0);
+                int x1 = Math.round(cx + cx1);
+                int y1 = Math.round(cy + cz1);
+                g.fill(x0, y0, x1, y1, (cell.argb() & 0xFFFFFF) | 0x38000000);
             }
 
             int edges = cell.strongEdges();
@@ -232,46 +245,20 @@ public final class CaveRadarRenderer {
         }
     }
 
-    private static void fillPoly(GuiGraphics g, float[][] vertices, int cx, int cy, int color) {
-        if (vertices.length < 3) return;
-        for (int i = 1; i < vertices.length - 1; i++) {
-            int x0 = Math.round(cx + vertices[0][0]);
-            int y0 = Math.round(cy + vertices[0][1]);
-            int x1 = Math.round(cx + vertices[i][0]);
-            int y1 = Math.round(cy + vertices[i][1]);
-            int x2 = Math.round(cx + vertices[i + 1][0]);
-            int y2 = Math.round(cy + vertices[i + 1][1]);
-            fillTriangle(g, x0, y0, x1, y1, x2, y2, color);
-        }
-    }
-
-    private static void fillTriangle(GuiGraphics g, int x0, int y0, int x1, int y1, int x2, int y2, int color) {
-        int minY = Math.min(y0, Math.min(y1, y2));
-        int maxY = Math.max(y0, Math.max(y1, y2));
-        for (int y = minY; y <= maxY; y++) {
-            double[] intersections = new double[3];
-            int count = 0;
-            int[][] edges = {{x0, y0, x1, y1}, {x1, y1, x2, y2}, {x2, y2, x0, y0}};
-            for (int[] edge : edges) {
-                int ay = edge[1], by = edge[3];
-                if ((ay <= y && by > y) || (by <= y && ay > y)) {
-                    double t = (double) (y - ay) / (double) (by - ay);
-                    intersections[count++] = edge[0] + t * (edge[2] - edge[0]);
-                }
-            }
-            if (count >= 2) {
-                int left = (int) Math.floor(Math.min(intersections[0], intersections[1]));
-                int right = (int) Math.ceil(Math.max(intersections[0], intersections[1]));
-                g.fill(left, y, right + 1, y + 1, color);
-            }
-        }
-    }
-
     private static void drawLine(GuiGraphics g, float x0, float y0, float x1, float y1, float thickness, int color) {
         int ix0 = Math.round(x0);
         int iy0 = Math.round(y0);
         int ix1 = Math.round(x1);
         int iy1 = Math.round(y1);
+
+        if (iy0 == iy1) {
+            g.fill(Math.min(ix0, ix1), iy0, Math.max(ix0, ix1) + 1, iy0 + 1, color);
+            return;
+        }
+        if (ix0 == ix1) {
+            g.fill(ix0, Math.min(iy0, iy1), ix0 + 1, Math.max(iy0, iy1) + 1, color);
+            return;
+        }
 
         int dx = Math.abs(ix1 - ix0);
         int dy = Math.abs(iy1 - iy0);
@@ -279,9 +266,24 @@ public final class CaveRadarRenderer {
         int sy = iy0 < iy1 ? 1 : -1;
         int err = dx - dy;
 
+        int runY = iy0;
+        int runMinX = ix0;
+        int runMaxX = ix0;
+
         while (true) {
-            g.fill(ix0, iy0, ix0 + 1, iy0 + 1, color);
-            if (ix0 == ix1 && iy0 == iy1) break;
+            if (iy0 == runY) {
+                if (ix0 < runMinX) runMinX = ix0;
+                if (ix0 > runMaxX) runMaxX = ix0;
+            } else {
+                g.fill(runMinX, runY, runMaxX + 1, runY + 1, color);
+                runY = iy0;
+                runMinX = ix0;
+                runMaxX = ix0;
+            }
+            if (ix0 == ix1 && iy0 == iy1) {
+                g.fill(runMinX, runY, runMaxX + 1, runY + 1, color);
+                break;
+            }
             int e2 = 2 * err;
             if (e2 > -dy) { err -= dy; ix0 += sx; }
             if (e2 < dx)  { err += dx; iy0 += sy; }

@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 public final class ExampleModClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        BroadcasterAwipsClientNetwork.registerClient();
         ClientPlayNetworking.registerGlobalReceiver(CaveNetwork.OpenCaveUI.TYPE,
                 (payload, context) -> context.client().execute(() -> context.client().setScreen(new CaveUI())));
         ClientPlayNetworking.registerGlobalReceiver(SyncWarningsPacket.TYPE,

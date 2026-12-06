@@ -1,13 +1,25 @@
 package com.cave.acp.caveui;
 
+import com.cave.acp.AwipsCavePlugin;
+import com.cave.acp.WorldCanvasData;
+import com.cave.acp.network.BroadcasterAwipsNetwork.RequestBroadcasterAwipsPayload;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.weatherflux.client.radar.RadarMode;
+import com.weatherflux.config.WeatherConfig;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
-import com.weatherflux.client.radar.RadarMode;
-import com.weatherflux.config.WeatherConfig;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class CaveUI extends Screen {
     public static double lastMouseX = 0;
@@ -15,7 +27,25 @@ public class CaveUI extends Screen {
 
     private RadarMode radarMode = RadarMode.REFLECTIVITY;
     private boolean radarWarnings = true;
+    private boolean showCounties = true;
+    private boolean showTowns = true;
     private final CaveRadarRenderer radarRenderer = new CaveRadarRenderer();
+
+    private static final Identifier GIS_OVERLAY_TEX_ID = AwipsCavePlugin.id("cave_gis_overlay_tex");
+    private DynamicTexture gisOverlayTex;
+    private int gisTexW = 0;
+    private int gisTexH = 0;
+
+    private double lastGisCenterX = Double.NaN;
+    private double lastGisCenterZ = Double.NaN;
+    private double lastGisScale = Double.NaN;
+    private boolean lastShowCounties = true;
+    private boolean lastShowTowns = true;
+    private int lastGisDataHash = 0;
+
+    private record LabelEntry(String text, int x, int y, int color, boolean drawDot, int dotColor) {}
+    private final List<LabelEntry> cachedLabels = new ArrayList<>();
+    private final List<Double> scanlineNodes = new ArrayList<>(64);
 
     private static final float MENU_SCALE    = 0.6f;
     private static final float TOOLBAR_SCALE = 0.8f;
@@ -46,7 +76,7 @@ public class CaveUI extends Screen {
     private int openMenu = -1;
     private final WarnGen warnGen = new WarnGen();
 
-    private double mapZoom   = 1.0;
+    private double mapZoom = 1.0;
     private double mapPanX = 0;
     private double mapPanY = 0;
 
@@ -84,6 +114,11 @@ public class CaveUI extends Screen {
     protected void init() {
         super.init();
         warnGen.init(this.width, this.height, mapAreaY());
+
+        if (WorldMapTerrainCache.getClientCounties().isEmpty() && WorldMapTerrainCache.getClientTowns().isEmpty()) {
+            ClientPlayNetworking.send(new RequestBroadcasterAwipsPayload(BlockPos.ZERO));
+        }
+        this.lastGisDataHash = 0;
     }
 
     @Override
@@ -92,11 +127,10 @@ public class CaveUI extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
         renderMenuBar(g, mouseX, mouseY);
         renderToolbar(g, mouseX, mouseY);
-        renderDropdown(g, mouseX, mouseY);
 
         int mapY = mapAreaY();
-        int mapH = this.height - mapY;
-        int mapW = this.width;
+        int mapH = Math.max(1, this.height - mapY);
+        int mapW = Math.max(1, this.width);
 
         g.enableScissor(0, mapY, mapW, this.height);
 
@@ -120,11 +154,15 @@ public class CaveUI extends Screen {
         int worldRange = Math.round(WeatherConfig.radarDefaultRange() * (float)mapZoom);
         double trueRadarScale = exactRadY / (double) worldRange;
 
-        warnGen.setRadarTransform(px + mapPanX, pz + mapPanY, trueRadarScale, mapW, mapH, mapY, radarRenderer.getLastScan());
+        double viewCenterX = px + mapPanX;
+        double viewCenterZ = pz + mapPanY;
+
+        renderCachedGisOverlay(g, viewCenterX, viewCenterZ, trueRadarScale, mapW, mapH, mapY);
+
+        warnGen.setRadarTransform(viewCenterX, viewCenterZ, trueRadarScale, mapW, mapH, mapY, radarRenderer.getLastScan());
 
         warnGen.renderMapElements(g, this.font);
 
-        // Render laptop position marker
         double laptopScreenX = (mapW / 2.0) - (mapPanX * trueRadarScale);
         double laptopScreenY = mapY + (mapH / 2.0) - (mapPanY * trueRadarScale);
         drawLaptopMarker(g, laptopScreenX, laptopScreenY);
@@ -134,25 +172,297 @@ public class CaveUI extends Screen {
 
         warnGen.renderUIElements(g, this.font, mouseX, mouseY, this.width, this.height);
         warnGen.renderWarningTextScreen(g, mouseX, mouseY);
+
+        renderDropdown(g, mouseX, mouseY);
+    }
+
+    private void renderCachedGisOverlay(
+            GuiGraphics g,
+            double viewCenterX,
+            double viewCenterZ,
+            double scale,
+            int mapW,
+            int mapH,
+            int mapY
+    ) {
+        if (this.minecraft == null) return;
+
+        List<WorldCanvasData.County> counties = this.showCounties ? WorldMapTerrainCache.getClientCounties() : List.of();
+        List<WorldCanvasData.Town> towns = this.showTowns ? WorldMapTerrainCache.getClientTowns() : List.of();
+
+        if (counties.isEmpty() && towns.isEmpty()) {
+            return;
+        }
+
+        int targetTexW = Math.max(1, mapW / 2);
+        int targetTexH = Math.max(1, mapH / 2);
+
+        if (this.gisOverlayTex == null || this.gisTexW != targetTexW || this.gisTexH != targetTexH) {
+            if (this.gisOverlayTex != null) {
+                this.gisOverlayTex.close();
+            }
+            this.gisTexW = targetTexW;
+            this.gisTexH = targetTexH;
+            this.gisOverlayTex = new DynamicTexture(() -> "CaveGisOverlayTex", targetTexW, targetTexH, false);
+            this.minecraft.getTextureManager().register(GIS_OVERLAY_TEX_ID, this.gisOverlayTex);
+            this.lastGisDataHash = 0;
+        }
+
+        int dataHash = counties.hashCode() * 31 + towns.hashCode();
+        boolean dirty = dataHash != this.lastGisDataHash
+                || this.showCounties != this.lastShowCounties
+                || this.showTowns != this.lastShowTowns
+                || Math.abs(viewCenterX - this.lastGisCenterX) > 0.05
+                || Math.abs(viewCenterZ - this.lastGisCenterZ) > 0.05
+                || Math.abs(scale - this.lastGisScale) > 1e-6;
+
+        if (dirty) {
+            this.lastGisDataHash = dataHash;
+            this.lastShowCounties = this.showCounties;
+            this.lastShowTowns = this.showTowns;
+            this.lastGisCenterX = viewCenterX;
+            this.lastGisCenterZ = viewCenterZ;
+            this.lastGisScale = scale;
+
+            rebakeGisTexture(counties, towns, viewCenterX, viewCenterZ, scale, mapW, mapH, mapY);
+        }
+
+        g.blit(
+                RenderPipelines.GUI_TEXTURED,
+                GIS_OVERLAY_TEX_ID,
+                0,
+                mapY,
+                0.0f,
+                0.0f,
+                mapW,
+                mapH,
+                mapW,
+                mapH
+        );
+
+        for (LabelEntry lbl : this.cachedLabels) {
+            if (lbl.drawDot) {
+                g.fill(lbl.x - 2, lbl.y - 2, lbl.x + 3, lbl.y + 3, 0xFF000000);
+                g.fill(lbl.x - 1, lbl.y - 1, lbl.x + 2, lbl.y + 2, lbl.dotColor);
+                g.drawCenteredString(this.font, lbl.text, lbl.x, lbl.y - 11, lbl.color);
+            } else {
+                g.drawCenteredString(this.font, lbl.text, lbl.x, lbl.y - 4, lbl.color);
+            }
+        }
+    }
+
+    private void rebakeGisTexture(
+            List<WorldCanvasData.County> counties,
+            List<WorldCanvasData.Town> towns,
+            double viewCenterX,
+            double viewCenterZ,
+            double scale,
+            int mapW,
+            int mapH,
+            int mapY
+    ) {
+        NativeImage img = this.gisOverlayTex.getPixels();
+        if (img == null) return;
+
+        img.fillRect(0, 0, this.gisTexW, this.gisTexH, 0x00000000);
+        this.cachedLabels.clear();
+
+        double texScale = scale * 0.5;
+        double texCenterX = this.gisTexW / 2.0;
+        double texCenterY = this.gisTexH / 2.0;
+        double screenCenterX = mapW / 2.0;
+        double screenCenterY = mapY + (mapH / 2.0);
+
+        for (WorldCanvasData.County c : counties) {
+            rasterizePolygonToImage(
+                    img,
+                    c.vertices,
+                    c.color,
+                    0x26,
+                    c.name,
+                    0xFFD8E2EC,
+                    false,
+                    viewCenterX,
+                    viewCenterZ,
+                    texScale,
+                    texCenterX,
+                    texCenterY,
+                    scale,
+                    screenCenterX,
+                    screenCenterY,
+                    mapY
+            );
+        }
+
+        for (WorldCanvasData.Town t : towns) {
+            rasterizePolygonToImage(
+                    img,
+                    t.vertices,
+                    t.color,
+                    0x3C,
+                    t.name,
+                    0xFFFFE699,
+                    true,
+                    viewCenterX,
+                    viewCenterZ,
+                    texScale,
+                    texCenterX,
+                    texCenterY,
+                    scale,
+                    screenCenterX,
+                    screenCenterY,
+                    mapY
+            );
+        }
+
+        this.gisOverlayTex.upload();
+    }
+
+    private void rasterizePolygonToImage(
+            NativeImage img,
+            List<WorldCanvasData.Vertex> verts,
+            int baseColor,
+            int fillAlpha,
+            String label,
+            int labelColor,
+            boolean drawCenterDot,
+            double viewCenterX,
+            double viewCenterZ,
+            double texScale,
+            double texCenterX,
+            double texCenterY,
+            double screenScale,
+            double screenCenterX,
+            double screenCenterY,
+            int mapY
+    ) {
+        int n = verts.size();
+        if (n < 3) return;
+
+        double[] tx = new double[n];
+        double[] ty = new double[n];
+        double minX = Double.POSITIVE_INFINITY;
+        double maxX = Double.NEGATIVE_INFINITY;
+        double minY = Double.POSITIVE_INFINITY;
+        double maxY = Double.NEGATIVE_INFINITY;
+        double sumWorldX = 0.0;
+        double sumWorldZ = 0.0;
+
+        for (int i = 0; i < n; i++) {
+            int wx = verts.get(i).x();
+            int wz = verts.get(i).z();
+            tx[i] = texCenterX + (wx - viewCenterX) * texScale;
+            ty[i] = texCenterY + (wz - viewCenterZ) * texScale;
+            if (tx[i] < minX) minX = tx[i];
+            if (tx[i] > maxX) maxX = tx[i];
+            if (ty[i] < minY) minY = ty[i];
+            if (ty[i] > maxY) maxY = ty[i];
+            sumWorldX += wx;
+            sumWorldZ += wz;
+        }
+
+        if (maxX < 0 || minX >= this.gisTexW || maxY < 0 || minY >= this.gisTexH) {
+            return;
+        }
+
+        int screenCx = (int) Math.round(screenCenterX + ((sumWorldX / n) - viewCenterX) * screenScale);
+        int screenCy = (int) Math.round(screenCenterY + ((sumWorldZ / n) - viewCenterZ) * screenScale);
+        int borderColor = (0xDD << 24) | (baseColor & 0x00FFFFFF);
+
+        double polyScreenW = (maxX - minX) * 2.0;
+        double polyScreenH = (maxY - minY) * 2.0;
+
+        if (polyScreenW < 5.0 && polyScreenH < 5.0) {
+            if (drawCenterDot && screenCx >= 0 && screenCx < this.width && screenCy >= mapY && screenCy < this.height) {
+                this.cachedLabels.add(new LabelEntry(label, screenCx, screenCy, labelColor, true, borderColor));
+            }
+            return;
+        }
+
+        int fillColor = (fillAlpha << 24) | (baseColor & 0x00FFFFFF);
+        int startY = Math.max(0, (int) Math.floor(minY));
+        int endY = Math.min(this.gisTexH - 1, (int) Math.ceil(maxY));
+
+        for (int py = startY; py <= endY; py++) {
+            this.scanlineNodes.clear();
+            double scanY = py + 0.5;
+            int j = n - 1;
+            for (int i = 0; i < n; i++) {
+                if ((ty[i] < scanY && ty[j] >= scanY) || (ty[j] < scanY && ty[i] >= scanY)) {
+                    double ix = tx[i] + (scanY - ty[i]) / (ty[j] - ty[i]) * (tx[j] - tx[i]);
+                    this.scanlineNodes.add(ix);
+                }
+                j = i;
+            }
+            Collections.sort(this.scanlineNodes);
+            for (int i = 0; i + 1 < this.scanlineNodes.size(); i += 2) {
+                int x1 = Math.max(0, (int) Math.round(this.scanlineNodes.get(i)));
+                int x2 = Math.min(this.gisTexW, (int) Math.round(this.scanlineNodes.get(i + 1)));
+                if (x2 > x1) {
+                    img.fillRect(x1, py, x2 - x1, 1, fillColor);
+                }
+            }
+        }
+
+        for (int i = 0; i < n; i++) {
+            int next = (i + 1) % n;
+            drawImageLine(img, tx[i], ty[i], tx[next], ty[next], borderColor);
+        }
+
+        if (screenCx >= 0 && screenCx < this.width && screenCy >= mapY && screenCy < this.height) {
+            if (drawCenterDot || polyScreenW >= this.font.width(label) * 0.55) {
+                this.cachedLabels.add(new LabelEntry(label, screenCx, screenCy, labelColor, drawCenterDot, borderColor));
+            }
+        }
+    }
+
+    private void drawImageLine(NativeImage img, double x1, double y1, double x2, double y2, int color) {
+        int ix1 = (int) Math.round(x1);
+        int iy1 = (int) Math.round(y1);
+        int ix2 = (int) Math.round(x2);
+        int iy2 = (int) Math.round(y2);
+
+        if ((ix1 < -16 && ix2 < -16) || (ix1 > this.gisTexW + 16 && ix2 > this.gisTexW + 16)
+                || (iy1 < -16 && iy2 < -16) || (iy1 > this.gisTexH + 16 && iy2 > this.gisTexH + 16)) {
+            return;
+        }
+
+        int dx = Math.abs(ix2 - ix1);
+        int dy = Math.abs(iy2 - iy1);
+        int sx = ix1 < ix2 ? 1 : -1;
+        int sy = iy1 < iy2 ? 1 : -1;
+        int err = dx - dy;
+
+        while (true) {
+            if (ix1 >= 0 && ix1 < this.gisTexW && iy1 >= 0 && iy1 < this.gisTexH) {
+                img.setPixel(ix1, iy1, color);
+            }
+            if (ix1 == ix2 && iy1 == iy2) break;
+            int e2 = 2 * err;
+            if (e2 > -dy) {
+                err -= dy;
+                ix1 += sx;
+            }
+            if (e2 < dx) {
+                err += dx;
+                iy1 += sy;
+            }
+        }
     }
 
     private void drawLaptopMarker(GuiGraphics g, double lx, double ly) {
         int x = (int) Math.round(lx);
         int y = (int) Math.round(ly);
 
-        // Black outer border
         g.fill(x - 3, y - 4, x + 4, y + 5, 0xFF000000);
         g.fill(x - 4, y - 3, x + 5, y + 4, 0xFF000000);
 
-        // White outer ring
         g.fill(x - 2, y - 3, x + 3, y + 4, 0xFFFFFFFF);
         g.fill(x - 3, y - 2, x + 4, y + 3, 0xFFFFFFFF);
 
-        // Light blue core
         g.fill(x - 1, y - 2, x + 2, y + 3, 0xFF50B4FF);
         g.fill(x - 2, y - 1, x + 3, y + 2, 0xFF50B4FF);
 
-        // White center pixel
         g.fill(x, y, x + 1, y + 1, 0xFFFFFFFF);
     }
 
@@ -307,6 +617,14 @@ public class CaveUI extends Screen {
             return;
         }
 
+        if (openMenu == 7) {
+            switch (item) {
+                case "County" -> showCounties = !showCounties;
+                case "Cities" -> showTowns = !showTowns;
+            }
+            return;
+        }
+
         if (openMenu==4 && item.equals("WarnGen")) {
             warnGen.toggleOpen();
             return;
@@ -357,8 +675,6 @@ public class CaveUI extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         int mapY = mapAreaY();
-        int mapH = this.height - mapY;
-        int mapW = this.width;
 
         if (warnGen.warningTextMouseScrolled(mouseX, mouseY, scrollX, scrollY)) return true;
 
@@ -369,18 +685,18 @@ public class CaveUI extends Screen {
         if (warnGen.mouseScrolled(scrollY)) return true;
 
         double factor = scrollY > 0 ? (1.0 / 1.4) : 1.4;
-
-        double cx = mapW / 2.0;
-        double cy = mapH / 2.0;
-        double sx = mouseX;
-        double sy = mouseY - mapY;
-
-        double wx = (sx - cx) / mapZoom;
-        double wy = (sy - cy) / mapZoom;
-
-        mapZoom = Math.clamp(mapZoom * factor, 0.1, 5.1);
+        mapZoom = Math.clamp(mapZoom * factor, 0.05, 16.0);
 
         return true;
+    }
+
+    @Override
+    public void removed() {
+        if (this.gisOverlayTex != null) {
+            this.gisOverlayTex.close();
+            this.gisOverlayTex = null;
+        }
+        super.removed();
     }
 
     @Override

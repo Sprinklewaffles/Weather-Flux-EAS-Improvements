@@ -27,4 +27,6 @@ public final class CaveNetwork {
     public static void openCaveUI(ServerPlayer player) {
         ServerPlayNetworking.send(player, new OpenCaveUI());
     }
+
+
 }

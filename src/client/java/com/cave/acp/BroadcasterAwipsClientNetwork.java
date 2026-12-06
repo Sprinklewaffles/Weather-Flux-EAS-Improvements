@@ -1,0 +1,120 @@
+package com.cave.acp;
+
+import com.cave.acp.caveui.IssuedWarning;
+import com.cave.acp.caveui.IssuedWarningsManager;
+import com.cave.acp.caveui.WorldMapTerrainCache;
+import com.cave.acp.network.BroadcasterAwipsNetwork.BroadcastIssuedWarningPayload;
+import com.cave.acp.network.BroadcasterAwipsNetwork.SyncBroadcasterAwipsPayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+public final class BroadcasterAwipsClientNetwork {
+
+    private static Consumer<SyncBroadcasterAwipsPayload> listener;
+    private static BlockPos boundBroadcasterPos = BlockPos.ZERO;
+    private static BlockPos activeLaptopPos = null;
+    private static String boundJurisName = "";
+    private static List<String> boundCountyIds = List.of();
+
+    public static void registerClient() {
+        ClientPlayNetworking.registerGlobalReceiver(BroadcastIssuedWarningPayload.TYPE, (payload, context) -> {
+            context.client().execute(() -> {
+                IssuedWarning warning = new IssuedWarning(
+                        payload.warningText(),
+                        payload.polyXs(),
+                        payload.polyYs(),
+                        payload.issuedBy(),
+                        payload.productType()
+                );
+                IssuedWarningsManager.getInstance().issueWarning(warning);
+            });
+        });
+    }
+
+    public static void setListener(Consumer<SyncBroadcasterAwipsPayload> syncListener) {
+        listener = syncListener;
+    }
+
+    public static BlockPos getBoundBroadcasterPos() {
+        return boundBroadcasterPos;
+    }
+
+    public static void setBoundBroadcasterPos(BlockPos pos) {
+        if (pos != null && !pos.equals(BlockPos.ZERO)) {
+            boundBroadcasterPos = pos.immutable();
+        }
+    }
+
+    public static void setActiveLaptopPos(BlockPos pos) {
+        activeLaptopPos = (pos != null) ? pos.immutable() : null;
+    }
+
+    public static BlockPos getActiveLaptopPos() {
+        return activeLaptopPos;
+    }
+
+    public static String getBoundJurisName() {
+        return boundJurisName;
+    }
+
+    public static List<String> getBoundCountyIds() {
+        return boundCountyIds;
+    }
+
+    public static boolean isLaptopInJurisdiction() {
+        if (boundBroadcasterPos == null || boundBroadcasterPos.equals(BlockPos.ZERO)) {
+            return false;
+        }
+        if (boundCountyIds == null || boundCountyIds.isEmpty()) {
+            return false;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        double x;
+        double z;
+        if (activeLaptopPos != null) {
+            x = activeLaptopPos.getX() + 0.5;
+            z = activeLaptopPos.getZ() + 0.5;
+        } else if (mc != null && mc.player != null) {
+            x = mc.player.getX();
+            z = mc.player.getZ();
+        } else {
+            return false;
+        }
+        return WorldMapTerrainCache.isPointInAssignedCounties(x, z, boundCountyIds);
+    }
+
+    public static void applySync(SyncBroadcasterAwipsPayload payload) {
+        if (payload.pos() != null && !payload.pos().equals(BlockPos.ZERO)) {
+            boundBroadcasterPos = payload.pos().immutable();
+        }
+        boundJurisName = payload.jurisName() != null ? payload.jurisName() : "";
+        boundCountyIds = payload.selectedCountyIds() != null ? List.copyOf(payload.selectedCountyIds()) : List.of();
+
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.player != null && payload.terminals() != null) {
+            UUID myUuid = mc.player.getUUID();
+            for (BroadcasterAwipsData.BoundTerminal t : payload.terminals()) {
+                if (myUuid.equals(t.playerUuid()) && t.laptopPos() != null) {
+                    activeLaptopPos = t.laptopPos().immutable();
+                    break;
+                }
+            }
+        }
+
+        WorldMapTerrainCache.applyBroadcasterJurisdiction(
+                payload.jurisName(),
+                payload.selectedCountyIds()
+        );
+        if (listener != null) {
+            listener.accept(payload);
+        }
+        if (mc != null && mc.screen instanceof BroadcasterAwipsSyncTarget target) {
+            target.cave$applyServerSync(payload);
+        }
+    }
+}

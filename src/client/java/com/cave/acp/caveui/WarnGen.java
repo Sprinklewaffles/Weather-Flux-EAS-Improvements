@@ -1,5 +1,6 @@
 package com.cave.acp.caveui;
 
+import com.cave.acp.WorldCanvasData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -215,6 +216,22 @@ public class WarnGen {
         return polyVertexCount;
     }
 
+    public double getCurrentStormX() {
+        return activeDotX();
+    }
+
+    public double getCurrentStormZ() {
+        return activeDotY();
+    }
+
+    public double getMotionVelX() {
+        return dispVelX;
+    }
+
+    public double getMotionVelZ() {
+        return dispVelY;
+    }
+
     public boolean hasStatus() { return phase > 0 || open; }
 
     public void toggleOpen() {
@@ -274,12 +291,7 @@ public class WarnGen {
     }
 
     public void resetAndClose() {
-        polyVertexCount = 0;
-
-        phase = 0;
-
-        dispVelX = 0;
-        dispVelY = 0;
+        resetState();
 
         selectedProduct = 1;
         selectedTrackType = 0;
@@ -302,6 +314,9 @@ public class WarnGen {
         hazardTornado = false;
         hazardDamage = false;
         warningDurationMinutes = 1;
+        durationDropdownOpen = false;
+        draggingPanel = false;
+        resizingPanel = false;
 
         this.open = false;
     }
@@ -439,26 +454,83 @@ public class WarnGen {
     }
 
     private void renderPolygonDots(GuiGraphics g) {
+        List<WorldCanvasData.County> cwaCounties = WorldMapTerrainCache.getJurisdictionalCounties();
+        if (cwaCounties.isEmpty()) return;
+
         int[] screenXs = new int[polyVertexCount];
         int[] screenYs = new int[polyVertexCount];
         for (int i = 0; i < polyVertexCount; i++) {
-            screenXs[i] = (int)worldToScreenX(polyXs[i]);
-            screenYs[i] = (int)worldToScreenY(polyYs[i]);
+            screenXs[i] = (int) worldToScreenX(polyXs[i]);
+            screenYs[i] = (int) worldToScreenY(polyYs[i]);
         }
 
         int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
         int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
         for (int i = 0; i < polyVertexCount; i++) {
-            minX = Math.min(minX, screenXs[i]); maxX = Math.max(maxX, screenXs[i]);
-            minY = Math.min(minY, screenYs[i]); maxY = Math.max(maxY, screenYs[i]);
+            minX = Math.min(minX, screenXs[i]);
+            maxX = Math.max(maxX, screenXs[i]);
+            minY = Math.min(minY, screenYs[i]);
+            maxY = Math.max(maxY, screenYs[i]);
         }
+
+        int countyCount = cwaCounties.size();
+        double[] cMinX = new double[countyCount];
+        double[] cMaxX = new double[countyCount];
+        double[] cMinZ = new double[countyCount];
+        double[] cMaxZ = new double[countyCount];
+        for (int c = 0; c < countyCount; c++) {
+            List<WorldCanvasData.Vertex> verts = cwaCounties.get(c).vertices;
+            double x0 = Double.POSITIVE_INFINITY, x1 = Double.NEGATIVE_INFINITY;
+            double z0 = Double.POSITIVE_INFINITY, z1 = Double.NEGATIVE_INFINITY;
+            for (WorldCanvasData.Vertex v : verts) {
+                if (v.x() < x0) x0 = v.x();
+                if (v.x() > x1) x1 = v.x();
+                if (v.z() < z0) z0 = v.z();
+                if (v.z() > z1) z1 = v.z();
+            }
+            cMinX[c] = x0;
+            cMaxX[c] = x1;
+            cMinZ[c] = z0;
+            cMaxZ[c] = z1;
+        }
+
         for (int y = minY; y <= maxY; y += DOT_SPACING) {
+            double wy = screenToWorldY(y);
             for (int x = minX; x <= maxX; x += DOT_SPACING) {
-                if (pointInPolygonScreen(x, y, screenXs, screenYs)) {
-                    g.fill(x, y, x+1, y+1, WHITE);
+                if (!pointInPolygonScreen(x, y, screenXs, screenYs)) continue;
+
+                double wx = screenToWorldX(x);
+                if (isPointInCwa(wx, wy, cwaCounties, cMinX, cMaxX, cMinZ, cMaxZ)) {
+                    g.fill(x, y, x + 1, y + 1, WHITE);
                 }
             }
         }
+    }
+
+    private boolean isPointInCwa(double wx, double wz,
+                                 List<WorldCanvasData.County> counties,
+                                 double[] cMinX, double[] cMaxX, double[] cMinZ, double[] cMaxZ) {
+        for (int c = 0; c < counties.size(); c++) {
+            if (wx < cMinX[c] || wx > cMaxX[c] || wz < cMinZ[c] || wz > cMaxZ[c]) continue;
+            List<WorldCanvasData.Vertex> verts = counties.get(c).vertices;
+            if (verts.size() >= 3 && pointInCounty(wx, wz, verts)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean pointInCounty(double px, double pz, List<WorldCanvasData.Vertex> verts) {
+        boolean inside = false;
+        int n = verts.size();
+        for (int i = 0, j = n - 1; i < n; j = i++) {
+            double xi = verts.get(i).x(), zi = verts.get(i).z();
+            double xj = verts.get(j).x(), zj = verts.get(j).z();
+            if (((zi > pz) != (zj > pz)) && (px < (xj - xi) * (pz - zi) / (zj - zi) + xi)) {
+                inside = !inside;
+            }
+        }
+        return inside;
     }
 
     private boolean pointInPolygonScreen(int px, int py, int[] xs, int[] ys) {
@@ -510,7 +582,7 @@ public class WarnGen {
 
         int contentLeft = ox + CONTENT_X;
         int contentTop = oy + TITLE_H;
-        int contentRight = ox + panelW - 10; // leaves 10 logical px on the right for the scrollbar
+        int contentRight = ox + panelW - 10;
         int contentBottom = oy + panelH - 20;
 
         g.enableScissor(contentLeft, contentTop, contentRight, contentBottom);
@@ -677,9 +749,7 @@ public class WarnGen {
         int cx = ox + CONTENT_X;
         int listWidth = pw - CONTENT_X - 10;
 
-        // TORNADO
         if (selectedProduct == 0) {
-
             cy += 4;
             g.drawString(font, "TYPE OF WARNING", cx, cy, PANEL_TITLE, false);
             cy += fh(font) + 2;
@@ -753,10 +823,7 @@ public class WarnGen {
             drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 4, "Wind driven hail observed",         "tscta_4"); cy += fh(font) + 2;
             drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 5, "Torrential rainfall",               "tscta_5"); cy += fh(font) + 2;
         }
-
-        // SEVERE THUNDERSTORM
         else if (selectedProduct == 1) {
-
             cy += 4;
             g.drawString(font, "BASIS FOR WARNING (CHOOSE 1)", cx, cy, PANEL_TITLE, false);
             cy += fh(font) + 2;
@@ -958,6 +1025,10 @@ public class WarnGen {
                             if (phase >= 2) createPolygon();
                             return true;
                         }
+                        if (id.equals("redraw_hatched")) {
+                            if (polyCreated && polyVertexCount >= 3) redrawFromWarnedArea();
+                            return true;
+                        }
                         if (id.equals("tornado_tag")) { tornadoTag = !tornadoTag; return true; }
                         if (id.equals("eobs_1")) { EitherObserved = (EitherObserved == 1) ? 0 : 1; return true; }
                         if (id.equals("eobs_2")) { EitherObserved = (EitherObserved == 2) ? 0 : 2; return true; }
@@ -993,7 +1064,6 @@ public class WarnGen {
                         if (id.equals("edit_0")) { selectedEditMode = 0; return true; }
                         if (id.equals("edit_1")) { selectedEditMode = 1; return true; }
                         if (id.equals("edit_2")) { selectedEditMode = 2; return true; }
-                        if (id.equals("redraw_hatched")) { if (phase >= 2) createPolygon(); return true; }
                         if (id.equals("redraw_track")) { if (phase >= 2) createPolygon(); return true; }
                         if (id.equals("close_panel")) { open = false; return true; }
                     }
@@ -1003,7 +1073,9 @@ public class WarnGen {
         }
 
         double hitRadius = 15 / radarZoom;
-        if (selectedEditMode != 0 && Math.abs(worldX - activeDotX()) <= hitRadius && Math.abs(worldY - activeDotY()) <= hitRadius) {
+        if ((open || phase >= 1) && selectedEditMode != 0
+                && Math.abs(worldX - activeDotX()) <= hitRadius
+                && Math.abs(worldY - activeDotY()) <= hitRadius) {
             draggingDotIdx = 0;
             dragCurrentX = worldX;
             dragCurrentY = worldY;
@@ -1041,22 +1113,24 @@ public class WarnGen {
         double wx = screenToWorldX(screenX);
         double wy = screenToWorldY(screenY);
 
-        int lx = (int)(screenX / PANEL_SCALE);
-        int ly = (int)(screenY / PANEL_SCALE);
-        int ox = (int)(panelX / PANEL_SCALE);
-        int oy = (int)(panelY / PANEL_SCALE);
+        if (open) {
+            int lx = (int)(screenX / PANEL_SCALE);
+            int ly = (int)(screenY / PANEL_SCALE);
+            int ox = (int)(panelX / PANEL_SCALE);
+            int oy = (int)(panelY / PANEL_SCALE);
 
-        int scrollbarLeft = ox + panelW - 14;
-        int scrollbarRight = ox + panelW - 4;
-        int trackTop = oy + TITLE_H;
-        int trackBottom = oy + panelH - 20;
+            int scrollbarLeft = ox + panelW - 14;
+            int scrollbarRight = ox + panelW - 4;
+            int trackTop = oy + TITLE_H;
+            int trackBottom = oy + panelH - 20;
 
-        if (lx >= scrollbarLeft && lx <= scrollbarRight && ly >= trackTop && ly <= trackBottom) {
-            int trackHeight = trackBottom - trackTop;
-            float dragPercentage = (float) (ly - trackTop) / trackHeight;
-            dragPercentage = Math.max(0.0f, Math.min(1.0f, dragPercentage));
-            scrollOffset = (int) (dragPercentage * maxScroll);
-            return true;
+            if (lx >= scrollbarLeft && lx <= scrollbarRight && ly >= trackTop && ly <= trackBottom) {
+                int trackHeight = trackBottom - trackTop;
+                float dragPercentage = (float) (ly - trackTop) / trackHeight;
+                dragPercentage = Math.max(0.0f, Math.min(1.0f, dragPercentage));
+                scrollOffset = (int) (dragPercentage * maxScroll);
+                return true;
+            }
         }
 
         if (mouseDraggedPanel(screenX, screenY, sw, sh)) {
@@ -1359,6 +1433,225 @@ public class WarnGen {
         if (textGenerator != null) {
             textGenerator.renderWarningTextScreen(g, mouseX, mouseY);
         }
+    }
+
+    private void redrawFromWarnedArea() {
+        List<WorldCanvasData.County> cwaCounties = WorldMapTerrainCache.getJurisdictionalCounties();
+        if (!polyCreated || polyVertexCount < 3 || cwaCounties.isEmpty()) return;
+
+        double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
+        double minZ = Double.POSITIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < polyVertexCount; i++) {
+            if (polyXs[i] < minX) minX = polyXs[i];
+            if (polyXs[i] > maxX) maxX = polyXs[i];
+            if (polyYs[i] < minZ) minZ = polyYs[i];
+            if (polyYs[i] > maxZ) maxZ = polyYs[i];
+        }
+
+        int countyCount = cwaCounties.size();
+        double[] cMinX = new double[countyCount];
+        double[] cMaxX = new double[countyCount];
+        double[] cMinZ = new double[countyCount];
+        double[] cMaxZ = new double[countyCount];
+        for (int c = 0; c < countyCount; c++) {
+            List<WorldCanvasData.Vertex> verts = cwaCounties.get(c).vertices;
+            double x0 = Double.POSITIVE_INFINITY, x1 = Double.NEGATIVE_INFINITY;
+            double z0 = Double.POSITIVE_INFINITY, z1 = Double.NEGATIVE_INFINITY;
+            for (WorldCanvasData.Vertex v : verts) {
+                if (v.x() < x0) x0 = v.x();
+                if (v.x() > x1) x1 = v.x();
+                if (v.z() < z0) z0 = v.z();
+                if (v.z() > z1) z1 = v.z();
+            }
+            cMinX[c] = x0;
+            cMaxX[c] = x1;
+            cMinZ[c] = z0;
+            cMaxZ[c] = z1;
+        }
+
+        int gridRes = 96;
+        double pad = Math.max(maxX - minX, maxZ - minZ) * 0.05 + 8.0;
+        minX -= pad; maxX += pad;
+        minZ -= pad; maxZ += pad;
+        double stepX = (maxX - minX) / gridRes;
+        double stepZ = (maxZ - minZ) / gridRes;
+
+        boolean[][] inside = new boolean[gridRes + 1][gridRes + 1];
+        boolean anyInside = false;
+        for (int gz = 0; gz <= gridRes; gz++) {
+            double wz = minZ + gz * stepZ;
+            for (int gx = 0; gx <= gridRes; gx++) {
+                double wx = minX + gx * stepX;
+                if (pointInPolygon(wx, wz) && isPointInCwa(wx, wz, cwaCounties, cMinX, cMaxX, cMinZ, cMaxZ)) {
+                    inside[gz][gx] = true;
+                    anyInside = true;
+                }
+            }
+        }
+        if (!anyInside) return;
+
+        List<double[]> segs = new ArrayList<>();
+        for (int gz = 0; gz < gridRes; gz++) {
+            double z0 = minZ + gz * stepZ;
+            double z1 = z0 + stepZ;
+            double zm = (z0 + z1) * 0.5;
+            for (int gx = 0; gx < gridRes; gx++) {
+                double x0 = minX + gx * stepX;
+                double x1 = x0 + stepX;
+                double xm = (x0 + x1) * 0.5;
+
+                int mask = (inside[gz][gx] ? 1 : 0)
+                        | (inside[gz][gx + 1] ? 2 : 0)
+                        | (inside[gz + 1][gx + 1] ? 4 : 0)
+                        | (inside[gz + 1][gx] ? 8 : 0);
+
+                switch (mask) {
+                    case 1, 14 -> segs.add(new double[]{x0, zm, xm, z0});
+                    case 2, 13 -> segs.add(new double[]{xm, z0, x1, zm});
+                    case 3, 12 -> segs.add(new double[]{x0, zm, x1, zm});
+                    case 4, 11 -> segs.add(new double[]{x1, zm, xm, z1});
+                    case 5     -> { segs.add(new double[]{x0, zm, xm, z0}); segs.add(new double[]{x1, zm, xm, z1}); }
+                    case 6, 9  -> segs.add(new double[]{xm, z0, xm, z1});
+                    case 7, 8  -> segs.add(new double[]{x0, zm, xm, z1});
+                    case 10    -> { segs.add(new double[]{xm, z0, x1, zm}); segs.add(new double[]{x0, zm, xm, z1}); }
+                }
+            }
+        }
+        if (segs.isEmpty()) return;
+
+        boolean[] used = new boolean[segs.size()];
+        List<double[]> bestLoop = new ArrayList<>();
+        double eps = Math.min(stepX, stepZ) * 0.25;
+
+        for (int startIdx = 0; startIdx < segs.size(); startIdx++) {
+            if (used[startIdx]) continue;
+            used[startIdx] = true;
+            double[] first = segs.get(startIdx);
+            List<double[]> loop = new ArrayList<>();
+            loop.add(new double[]{first[0], first[1]});
+            double curX = first[2], curZ = first[3];
+            loop.add(new double[]{curX, curZ});
+
+            boolean extended = true;
+            while (extended) {
+                extended = false;
+                for (int j = 0; j < segs.size(); j++) {
+                    if (used[j]) continue;
+                    double[] s = segs.get(j);
+                    if (Math.hypot(s[0] - curX, s[1] - curZ) <= eps) {
+                        used[j] = true;
+                        curX = s[2]; curZ = s[3];
+                        loop.add(new double[]{curX, curZ});
+                        extended = true;
+                        break;
+                    } else if (Math.hypot(s[2] - curX, s[3] - curZ) <= eps) {
+                        used[j] = true;
+                        curX = s[0]; curZ = s[1];
+                        loop.add(new double[]{curX, curZ});
+                        extended = true;
+                        break;
+                    }
+                }
+            }
+            if (loop.size() > bestLoop.size()) {
+                bestLoop = loop;
+            }
+        }
+
+        if (bestLoop.size() < 4) return;
+        bestLoop.remove(bestLoop.size() - 1);
+
+        double tolerance = Math.max(stepX, stepZ) * 1.1;
+        List<double[]> simplified = douglasPeuckerClosed(bestLoop, tolerance);
+        simplified = simplifyPolygonVertices(simplified, Math.min(16, MAX_POLY_VERTS));
+
+        if (simplified.size() < 3) return;
+        polyVertexCount = simplified.size();
+        for (int i = 0; i < polyVertexCount; i++) {
+            polyXs[i] = simplified.get(i)[0];
+            polyYs[i] = simplified.get(i)[1];
+        }
+    }
+
+    private List<double[]> douglasPeuckerClosed(List<double[]> pts, double epsilon) {
+        int n = pts.size();
+        if (n <= 4) return pts;
+        int splitIdx = 0;
+        double maxDist = -1.0;
+        double[] p0 = pts.get(0);
+        for (int i = 1; i < n; i++) {
+            double d = Math.hypot(pts.get(i)[0] - p0[0], pts.get(i)[1] - p0[1]);
+            if (d > maxDist) {
+                maxDist = d;
+                splitIdx = i;
+            }
+        }
+        List<double[]> half1 = new ArrayList<>(pts.subList(0, splitIdx + 1));
+        List<double[]> half2 = new ArrayList<>(pts.subList(splitIdx, n));
+        half2.add(p0);
+
+        List<double[]> r1 = douglasPeuckerOpen(half1, epsilon);
+        List<double[]> r2 = douglasPeuckerOpen(half2, epsilon);
+
+        List<double[]> out = new ArrayList<>(r1.subList(0, r1.size() - 1));
+        out.addAll(r2.subList(0, r2.size() - 1));
+        return out;
+    }
+
+    private List<double[]> douglasPeuckerOpen(List<double[]> pts, double epsilon) {
+        if (pts.size() <= 2) return pts;
+        double maxDist = 0.0;
+        int index = 0;
+        double[] start = pts.get(0);
+        double[] end = pts.get(pts.size() - 1);
+        for (int i = 1; i < pts.size() - 1; i++) {
+            double d = pointToSegDist(pts.get(i)[0], pts.get(i)[1], start[0], start[1], end[0], end[1]);
+            if (d > maxDist) {
+                maxDist = d;
+                index = i;
+            }
+        }
+        if (maxDist > epsilon) {
+            List<double[]> left = douglasPeuckerOpen(pts.subList(0, index + 1), epsilon);
+            List<double[]> right = douglasPeuckerOpen(pts.subList(index, pts.size()), epsilon);
+            List<double[]> merged = new ArrayList<>(left.subList(0, left.size() - 1));
+            merged.addAll(right);
+            return merged;
+        } else {
+            List<double[]> endpoints = new ArrayList<>(2);
+            endpoints.add(start);
+            endpoints.add(end);
+            return endpoints;
+        }
+    }
+
+    private List<double[]> simplifyPolygonVertices(List<double[]> poly, int maxVerts) {
+        List<double[]> pts = new ArrayList<>(poly);
+        for (int i = pts.size() - 1; i >= 0 && pts.size() > 3; i--) {
+            double[] curr = pts.get(i);
+            double[] next = pts.get((i + 1) % pts.size());
+            if (Math.hypot(curr[0] - next[0], curr[1] - next[1]) < 4.0) {
+                pts.remove(i);
+            }
+        }
+        while (pts.size() > maxVerts && pts.size() > 3) {
+            int minIdx = 0;
+            double minArea = Double.POSITIVE_INFINITY;
+            int n = pts.size();
+            for (int i = 0; i < n; i++) {
+                double[] prev = pts.get((i - 1 + n) % n);
+                double[] curr = pts.get(i);
+                double[] next = pts.get((i + 1) % n);
+                double area = Math.abs((prev[0] - next[0]) * (curr[1] - prev[1])
+                        - (prev[0] - curr[0]) * (next[1] - prev[1])) * 0.5;
+                if (area < minArea) {
+                    minArea = area;
+                    minIdx = i;
+                }
+            }
+            pts.remove(minIdx);
+        }
+        return pts;
     }
 
     private int fh(Font font){return font.lineHeight;}
