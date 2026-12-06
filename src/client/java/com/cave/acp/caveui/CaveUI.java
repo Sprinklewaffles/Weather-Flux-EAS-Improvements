@@ -69,7 +69,7 @@ public class CaveUI extends Screen {
             { "Preferences...", "Localization", "Performance" },
             { "WarnGen", "NSharp", "Product Browser", "Text Workstation", "Graph Editor" },
             { "GFS", "NAM", "HRRR", "RAP", "ECMWF", "HRDPS" },
-            { "Reflectivity", "Velocity", "Wind Speed", "Cloud Coverage" },
+            { "Reflectivity", "Velocity", "Wind Speed", "Cloud Coverage", "CAPE", "0-6 km Shear", "0-1 km Helicity", "Significant Tornado Parameter" },
             { "Political", "County", "States", "Highways", "Cities", "Rivers", "Topography" }
     };
 
@@ -613,6 +613,10 @@ public class CaveUI extends Screen {
                 case "Velocity"     -> radarMode = RadarMode.VELOCITY;
                 case "Wind Speed"   -> radarMode = RadarMode.WIND_SPEED;
                 case "Cloud Coverage" -> radarMode = RadarMode.CLOUD_COVERAGE;
+                case "CAPE"         -> radarMode = RadarMode.CAPE;
+                case "0-6 km Shear" -> radarMode = RadarMode.SHEAR;
+                case "0-1 km Helicity" -> radarMode = RadarMode.HELICITY;
+                case "Significant Tornado Parameter" -> radarMode = RadarMode.STP;
             }
             return;
         }
