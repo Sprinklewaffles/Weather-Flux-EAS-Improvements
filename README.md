@@ -16,7 +16,11 @@ A Minecraft mod adding improvements to Weather Flux's EAS System.
 ## Commands
 `/eas-improvements worldcanvas` - Manually draw towns and counties
 
-`/eas-improvements spc {player}` - Assign SPC permission to a player
+`/eas-improvements town create <name> <color> <coordinates>` - Create a town
+
+`/eas-improvements county create <name> <color> <coordinates>` - Create a county
+
+`/eas-improvements spc {player}` - Assign SPC permission to a player\
 `/eas-improvements spc {player} revoke` - Revoke SPC permission from a player
 
 ---
