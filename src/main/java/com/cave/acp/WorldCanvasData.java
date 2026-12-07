@@ -225,4 +225,61 @@ public final class WorldCanvasData {
         }
         save();
     }
+
+    public static synchronized void registerCounty(
+            String id,
+            String name,
+            String sameCode,
+            int color,
+            List<Vertex> vertices
+    ) {
+        ensureLoaded();
+
+        // Prevent duplicate IDs
+        for (County county : COUNTIES) {
+            if (county.id.equalsIgnoreCase(id)) {
+                return;
+            }
+        }
+
+        if (vertices == null || vertices.size() < 3) {
+            throw new IllegalArgumentException(
+                    "A county must have at least 3 vertices."
+            );
+        }
+
+        County county = new County(id, name, sameCode, color);
+        county.vertices.addAll(vertices);
+
+        COUNTIES.add(county);
+        save();
+    }
+
+    public static synchronized void registerTown(
+            String id,
+            String name,
+            int color,
+            List<Vertex> vertices
+    ) {
+        ensureLoaded();
+
+        // Prevent duplicate IDs
+        for (Town town : TOWNS) {
+            if (town.id.equalsIgnoreCase(id)) {
+                return;
+            }
+        }
+
+        if (vertices == null || vertices.size() < 3) {
+            throw new IllegalArgumentException(
+                    "A town must have at least 3 vertices."
+            );
+        }
+
+        Town town = new Town(id, name, color);
+        town.vertices.addAll(vertices);
+
+        TOWNS.add(town);
+        save();
+    }
 }

@@ -48,6 +48,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.material.MapColor;
 
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+
+import java.util.List;
+
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -182,6 +187,168 @@ public final class AwipsCavePlugin implements ModInitializer {
                                                         }
                                                         return 1;
                                                     })
+                                            )
+                                    )
+                            )
+                            .then(Commands.literal("town")
+                                    .then(Commands.literal("create")
+                                            .then(Commands.argument("name", StringArgumentType.string())
+                                                    .then(Commands.argument("color", StringArgumentType.word())
+                                                            .then(Commands.argument("coordinates", StringArgumentType.greedyString())
+                                                                    .executes(ctx -> {
+
+                                                                        String name = StringArgumentType.getString(ctx, "name");
+                                                                        String colorInput = StringArgumentType.getString(ctx, "color");
+
+                                                                        int color;
+
+                                                                        try {
+                                                                            color = (int) Long.parseLong(
+                                                                                    colorInput.replace("#", "").replace("0x", ""),
+                                                                                    16
+                                                                            );
+                                                                        } catch (NumberFormatException e) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("Invalid hexadecimal color. Example: #FFFF0000")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        String coordinates = StringArgumentType.getString(ctx, "coordinates");
+                                                                        String[] values = coordinates.trim().split("\\s+");
+
+                                                                        if (values.length < 6 || values.length % 2 != 0) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("You need at least 3 X/Z coordinate pairs.")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        List<WorldCanvasData.Vertex> vertices = new ArrayList<>();
+
+                                                                        try {
+                                                                            for (int i = 0; i < values.length; i += 2) {
+                                                                                int x = Integer.parseInt(values[i]);
+                                                                                int z = Integer.parseInt(values[i + 1]);
+
+                                                                                vertices.add(new WorldCanvasData.Vertex(x, z));
+                                                                            }
+                                                                        } catch (NumberFormatException e) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("Invalid coordinates.")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        TownManager.registerTown(
+                                                                                java.util.UUID.randomUUID().toString(),
+                                                                                name,
+                                                                                color,
+                                                                                vertices
+                                                                        );
+
+                                                                        ctx.getSource().sendSuccess(
+                                                                                () -> Component.literal(
+                                                                                        "Registered town " + name +
+                                                                                                " with " + vertices.size() + " vertices."
+                                                                                ),
+                                                                                true
+                                                                        );
+
+                                                                        return 1;
+                                                                    })
+                                                            )
+                                                    )
+                                            )
+                                    )
+                            )
+                            .then(Commands.literal("county")
+                                    .then(Commands.literal("create")
+                                            .then(Commands.argument("name", StringArgumentType.string())
+                                                    .then(Commands.argument("color", StringArgumentType.word())
+                                                            .then(Commands.argument("coordinates", StringArgumentType.greedyString())
+                                                                    .executes(ctx -> {
+
+                                                                        String name = StringArgumentType.getString(ctx, "name");
+                                                                        String colorInput = StringArgumentType.getString(ctx, "color");
+
+                                                                        int color;
+
+                                                                        try {
+                                                                            color = (int) Long.parseLong(
+                                                                                    colorInput.replace("#", "").replace("0x", ""),
+                                                                                    16
+                                                                            );
+                                                                        } catch (NumberFormatException e) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("Invalid hexadecimal color. Example: #FFFF0000")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        String coordinates = StringArgumentType.getString(ctx, "coordinates");
+                                                                        String[] values = coordinates.trim().split("\\s+");
+
+                                                                        if (values.length < 6 || values.length % 2 != 0) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("You need at least 3 X/Z coordinate pairs.")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        List<WorldCanvasData.Vertex> vertices = new ArrayList<>();
+
+                                                                        try {
+                                                                            for (int i = 0; i < values.length; i += 2) {
+                                                                                int x = Integer.parseInt(values[i]);
+                                                                                int z = Integer.parseInt(values[i + 1]);
+
+                                                                                vertices.add(new WorldCanvasData.Vertex(x, z));
+                                                                            }
+                                                                        } catch (NumberFormatException e) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("Invalid coordinates.")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        String id = java.util.UUID.randomUUID().toString();
+
+                                                                        // Placeholder SAME code generation
+                                                                        int countyCount = WorldCanvasData.getCountiesSnapshot().size();
+                                                                        String sameCode = String.format(
+                                                                                "%06d",
+                                                                                1000 + countyCount * 17
+                                                                        );
+
+                                                                        try {
+                                                                            CountyManager.registerCounty(
+                                                                                    id,
+                                                                                    name,
+                                                                                    sameCode,
+                                                                                    color,
+                                                                                    vertices
+                                                                            );
+                                                                        } catch (IllegalArgumentException e) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal(e.getMessage())
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        ctx.getSource().sendSuccess(
+                                                                                () -> Component.literal(
+                                                                                        "Registered county " + name
+                                                                                                + " with " + vertices.size()
+                                                                                                + " vertices. SAME: " + sameCode
+                                                                                ),
+                                                                                true
+                                                                        );
+
+                                                                        return 1;
+                                                                    })
+                                                            )
+                                                    )
                                             )
                                     )
                             )
