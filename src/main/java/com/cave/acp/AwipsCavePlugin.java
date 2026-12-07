@@ -926,7 +926,7 @@ public final class AwipsCavePlugin implements ModInitializer {
             );
         });
 
-        int townSize = 32;
+        int townSize = 128;
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(
