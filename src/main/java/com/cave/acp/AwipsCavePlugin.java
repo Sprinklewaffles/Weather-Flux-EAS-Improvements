@@ -14,7 +14,7 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
-
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
@@ -125,6 +125,179 @@ public final class AwipsCavePlugin implements ModInitializer {
         }
         return state;
     }
+
+    private static WorldCanvasData.Town findTown(
+            List<WorldCanvasData.Town> towns,
+            String name,
+            CommandSourceStack source
+    ) {
+        List<WorldCanvasData.Town> matches = towns.stream()
+                .filter(town -> town.name.equalsIgnoreCase(name))
+                .toList();
+
+        if (matches.isEmpty()) {
+            source.sendFailure(
+                    Component.literal("No town found with the name: " + name)
+            );
+            return null;
+        }
+
+        if (matches.size() > 1) {
+            source.sendFailure(
+                    Component.literal("Multiple towns have that name.")
+            );
+            return null;
+        }
+
+        return matches.get(0);
+    }
+
+    private static WorldCanvasData.County findCounty(
+            List<WorldCanvasData.County> counties,
+            String name,
+            CommandSourceStack source
+    ) {
+        List<WorldCanvasData.County> matches = counties.stream()
+                .filter(county -> county.name.equalsIgnoreCase(name))
+                .toList();
+
+        if (matches.isEmpty()) {
+            source.sendFailure(
+                    Component.literal("No county found with the name: " + name)
+            );
+            return null;
+        }
+
+        if (matches.size() > 1) {
+            source.sendFailure(
+                    Component.literal("Multiple counties have that name.")
+            );
+            return null;
+        }
+
+        return matches.get(0);
+    }
+
+    public static boolean removeTown(String id) {
+        List<WorldCanvasData.Town> towns = WorldCanvasData.getTownsSnapshot();
+
+        boolean removed = towns.removeIf(
+                town -> town.id.equalsIgnoreCase(id)
+        );
+
+        if (removed) {
+            WorldCanvasData.replaceAll(
+                    WorldCanvasData.getCountiesSnapshot(),
+                    towns
+            );
+        }
+
+        return removed;
+    }
+
+    private static boolean polygonsOverlap(
+            List<WorldCanvasData.Vertex> a,
+            List<WorldCanvasData.Vertex> b
+    ) {
+
+        if (a.size() < 3 || b.size() < 3) {
+            return false;
+        }
+
+        // Check whether any polygon edges intersect.
+        for (int i = 0; i < a.size(); i++) {
+
+            WorldCanvasData.Vertex a1 = a.get(i);
+            WorldCanvasData.Vertex a2 = a.get((i + 1) % a.size());
+
+            for (int j = 0; j < b.size(); j++) {
+
+                WorldCanvasData.Vertex b1 = b.get(j);
+                WorldCanvasData.Vertex b2 = b.get((j + 1) % b.size());
+
+                if (segmentsIntersect(a1, a2, b1, b2)) {
+                    return true;
+                }
+            }
+        }
+
+        // Check whether one polygon is inside the other.
+        return pointInsidePolygon(a.get(0), b)
+                || pointInsidePolygon(b.get(0), a);
+    }
+
+    private static boolean segmentsIntersect(
+            WorldCanvasData.Vertex a,
+            WorldCanvasData.Vertex b,
+            WorldCanvasData.Vertex c,
+            WorldCanvasData.Vertex d
+    ) {
+
+        long o1 = orientation(a, b, c);
+        long o2 = orientation(a, b, d);
+        long o3 = orientation(c, d, a);
+        long o4 = orientation(c, d, b);
+
+        if (o1 != o2 && o3 != o4
+                && o1 != 0 && o2 != 0
+                && o3 != 0 && o4 != 0) {
+            return true;
+        }
+
+        return (o1 == 0 && onSegment(a, c, b))
+                || (o2 == 0 && onSegment(a, d, b))
+                || (o3 == 0 && onSegment(c, a, d))
+                || (o4 == 0 && onSegment(c, b, d));
+    }
+
+    private static long orientation(
+            WorldCanvasData.Vertex a,
+            WorldCanvasData.Vertex b,
+            WorldCanvasData.Vertex c
+    ) {
+
+        return (long) (b.x() - a.x()) * (c.z() - a.z())
+                - (long) (b.z() - a.z()) * (c.x() - a.x());
+    }
+
+    private static boolean onSegment(
+            WorldCanvasData.Vertex a,
+            WorldCanvasData.Vertex b,
+            WorldCanvasData.Vertex c
+    ) {
+
+        return b.x() >= Math.min(a.x(), c.x())
+                && b.x() <= Math.max(a.x(), c.x())
+                && b.z() >= Math.min(a.z(), c.z())
+                && b.z() <= Math.max(a.z(), c.z());
+    }
+
+    private static boolean pointInsidePolygon(
+            WorldCanvasData.Vertex point,
+            List<WorldCanvasData.Vertex> polygon
+    ) {
+
+        boolean inside = false;
+
+        for (int i = 0, j = polygon.size() - 1;
+             i < polygon.size();
+             j = i++) {
+
+            WorldCanvasData.Vertex a = polygon.get(i);
+            WorldCanvasData.Vertex b = polygon.get(j);
+
+            if ((a.z() > point.z()) != (b.z() > point.z())
+                    && point.x() < (double) (b.x() - a.x())
+                    * (point.z() - a.z())
+                    / (b.z() - a.z()) + a.x()) {
+
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
+
 
     @Override
     public void onInitialize() {
@@ -261,6 +434,205 @@ public final class AwipsCavePlugin implements ModInitializer {
                                                     )
                                             )
                                     )
+
+                                    .then(Commands.literal("remove")
+                                            .then(Commands.argument("name", StringArgumentType.string())
+                                                    .suggests((ctx, builder) -> {
+                                                        for (WorldCanvasData.Town town : TownManager.getAllTowns()) {
+                                                            builder.suggest(town.name);
+                                                        }
+                                                        return builder.buildFuture();
+                                                    })
+                                                    .executes(ctx -> {
+                                                        String name = StringArgumentType.getString(ctx, "name");
+
+                                                        List<WorldCanvasData.Town> towns = TownManager.getAllTowns();
+
+                                                        List<WorldCanvasData.Town> matches = towns.stream()
+                                                                .filter(town -> town.name.equalsIgnoreCase(name))
+                                                                .toList();
+
+                                                        if (matches.isEmpty()) {
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal("No town found with the name: " + name)
+                                                            );
+                                                            return 0;
+                                                        }
+
+                                                        if (matches.size() > 1) {
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal("Multiple towns have that name.")
+                                                            );
+                                                            return 0;
+                                                        }
+
+                                                        boolean removed = TownManager.removeTown(matches.get(0).id);
+
+                                                        if (!removed) {
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal("Failed to remove town: " + name)
+                                                            );
+                                                            return 0;
+                                                        }
+
+                                                        ctx.getSource().sendSuccess(
+                                                                () -> Component.literal("Successfully removed town: " + name),
+                                                                true
+                                                        );
+
+                                                        return 1;
+                                                    })
+                                            )
+                                    )
+
+                                    .then(Commands.literal("edit")
+                                            .then(Commands.argument("town", StringArgumentType.string())
+                                                    .suggests((ctx, builder) -> {
+                                                        for (WorldCanvasData.Town town : TownManager.getAllTowns()) {
+                                                            builder.suggest(StringArgumentType.escapeIfRequired(town.name));
+                                                        }
+                                                        return builder.buildFuture();
+                                                    })
+
+                                                    // EDIT NAME
+                                                    .then(Commands.literal("name")
+                                                            .then(Commands.argument("newName", StringArgumentType.string())
+                                                                    .executes(ctx -> {
+
+                                                                        List<WorldCanvasData.Town> towns = TownManager.getAllTowns();
+
+                                                                        WorldCanvasData.Town town = findTown(
+                                                                                towns,
+                                                                                StringArgumentType.getString(ctx, "town"),
+                                                                                ctx.getSource()
+                                                                        );
+
+                                                                        if (town == null) return 0;
+
+                                                                        String newName = StringArgumentType.getString(ctx, "newName");
+
+                                                                        town.name = newName;
+
+                                                                        WorldCanvasData.replaceAll(
+                                                                                WorldCanvasData.getCountiesSnapshot(),
+                                                                                towns
+                                                                        );
+
+                                                                        ctx.getSource().sendSuccess(
+                                                                                () -> Component.literal("Renamed town to " + newName),
+                                                                                true
+                                                                        );
+
+                                                                        return 1;
+                                                                    })
+                                                            )
+                                                    )
+
+                                                    // EDIT COLOR
+                                                    .then(Commands.literal("color")
+                                                            .then(Commands.argument("color", StringArgumentType.word())
+                                                                    .executes(ctx -> {
+
+                                                                        List<WorldCanvasData.Town> towns = TownManager.getAllTowns();
+
+                                                                        WorldCanvasData.Town town = findTown(
+                                                                                towns,
+                                                                                StringArgumentType.getString(ctx, "town"),
+                                                                                ctx.getSource()
+                                                                        );
+
+                                                                        if (town == null) return 0;
+
+                                                                        String colorInput = StringArgumentType.getString(ctx, "color")
+                                                                                .replace("#", "")
+                                                                                .replace("0x", "")
+                                                                                .replace("0X", "");
+
+                                                                        try {
+                                                                            town.color = (int) Long.parseLong(colorInput, 16);
+                                                                        } catch (NumberFormatException e) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("Invalid hexadecimal color.")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        WorldCanvasData.replaceAll(
+                                                                                WorldCanvasData.getCountiesSnapshot(),
+                                                                                towns
+                                                                        );
+
+                                                                        ctx.getSource().sendSuccess(
+                                                                                () -> Component.literal("Updated color of " + town.name),
+                                                                                true
+                                                                        );
+
+                                                                        return 1;
+                                                                    })
+                                                            )
+                                                    )
+
+                                                    // EDIT COORDINATES
+                                                    .then(Commands.literal("coordinates")
+                                                            .then(Commands.argument("coordinates", StringArgumentType.greedyString())
+                                                                    .executes(ctx -> {
+
+                                                                        List<WorldCanvasData.Town> towns = TownManager.getAllTowns();
+
+                                                                        WorldCanvasData.Town town = findTown(
+                                                                                towns,
+                                                                                StringArgumentType.getString(ctx, "town"),
+                                                                                ctx.getSource()
+                                                                        );
+
+                                                                        if (town == null) return 0;
+
+                                                                        String coordinates = StringArgumentType.getString(ctx, "coordinates");
+
+                                                                        String[] values = coordinates.trim().split("\\s+");
+
+                                                                        if (values.length < 6 || values.length % 2 != 0) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("You need at least 3 X/Z coordinate pairs.")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        List<WorldCanvasData.Vertex> vertices = new ArrayList<>();
+
+                                                                        try {
+                                                                            for (int i = 0; i < values.length; i += 2) {
+                                                                                int x = Integer.parseInt(values[i]);
+                                                                                int z = Integer.parseInt(values[i + 1]);
+
+                                                                                vertices.add(new WorldCanvasData.Vertex(x, z));
+                                                                            }
+                                                                        } catch (NumberFormatException e) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("Invalid coordinates.")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        town.vertices.clear();
+                                                                        town.vertices.addAll(vertices);
+
+                                                                        WorldCanvasData.replaceAll(
+                                                                                WorldCanvasData.getCountiesSnapshot(),
+                                                                                towns
+                                                                        );
+
+                                                                        ctx.getSource().sendSuccess(
+                                                                                () -> Component.literal("Updated coordinates of " + town.name),
+                                                                                true
+                                                                        );
+
+                                                                        return 1;
+                                                                    })
+                                                            )
+                                                    )
+                                            )
+                                    )
                             )
                             .then(Commands.literal("county")
                                     .then(Commands.literal("create")
@@ -351,6 +723,370 @@ public final class AwipsCavePlugin implements ModInitializer {
                                                     )
                                             )
                                     )
+
+                                    .then(Commands.literal("remove")
+                                            .then(Commands.argument("name", StringArgumentType.string())
+                                                    .suggests((ctx, builder) -> {
+                                                        for (WorldCanvasData.County county : CountyManager.getAllCounties()) {
+                                                            builder.suggest(county.name);
+                                                        }
+                                                        return builder.buildFuture();
+                                                    })
+                                                    .executes(ctx -> {
+                                                        String name = StringArgumentType.getString(ctx, "name");
+
+                                                        List<WorldCanvasData.County> counties = CountyManager.getAllCounties();
+
+                                                        List<WorldCanvasData.County> matches = counties.stream()
+                                                                .filter(county -> county.name.equalsIgnoreCase(name))
+                                                                .toList();
+
+                                                        if (matches.isEmpty()) {
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal("No county found with the name: " + name)
+                                                            );
+                                                            return 0;
+                                                        }
+
+                                                        if (matches.size() > 1) {
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal("Multiple counties have that name.")
+                                                            );
+                                                            return 0;
+                                                        }
+
+                                                        boolean removed = CountyManager.removeCounty(matches.get(0).id);
+
+                                                        if (!removed) {
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal("Failed to remove county: " + name)
+                                                            );
+                                                            return 0;
+                                                        }
+
+                                                        ctx.getSource().sendSuccess(
+                                                                () -> Component.literal("Successfully removed county: " + name),
+                                                                true
+                                                        );
+
+                                                        return 1;
+                                                    })
+                                            )
+                                    )
+
+                                    .then(Commands.literal("edit")
+                                            .then(Commands.argument("county", StringArgumentType.string())
+                                                    .suggests((ctx, builder) -> {
+                                                        for (WorldCanvasData.County county : CountyManager.getAllCounties()) {
+                                                            builder.suggest(StringArgumentType.escapeIfRequired(county.name));
+                                                        }
+                                                        return builder.buildFuture();
+                                                    })
+
+                                                    // EDIT NAME
+                                                    .then(Commands.literal("name")
+                                                            .then(Commands.argument("newName", StringArgumentType.string())
+                                                                    .executes(ctx -> {
+
+                                                                        List<WorldCanvasData.County> counties = CountyManager.getAllCounties();
+
+                                                                        WorldCanvasData.County county = findCounty(
+                                                                                counties,
+                                                                                StringArgumentType.getString(ctx, "county"),
+                                                                                ctx.getSource()
+                                                                        );
+
+                                                                        if (county == null) return 0;
+
+                                                                        String newName = StringArgumentType.getString(ctx, "newName");
+
+                                                                        county.name = newName;
+
+                                                                        WorldCanvasData.replaceAll(
+                                                                                counties,
+                                                                                WorldCanvasData.getTownsSnapshot()
+                                                                        );
+
+                                                                        ctx.getSource().sendSuccess(
+                                                                                () -> Component.literal("Renamed county to " + newName),
+                                                                                true
+                                                                        );
+
+                                                                        return 1;
+                                                                    })
+                                                            )
+                                                    )
+
+                                                    // EDIT COLOR
+                                                    .then(Commands.literal("color")
+                                                            .then(Commands.argument("color", StringArgumentType.word())
+                                                                    .executes(ctx -> {
+
+                                                                        List<WorldCanvasData.County> counties = CountyManager.getAllCounties();
+
+                                                                        WorldCanvasData.County county = findCounty(
+                                                                                counties,
+                                                                                StringArgumentType.getString(ctx, "county"),
+                                                                                ctx.getSource()
+                                                                        );
+
+                                                                        if (county == null) return 0;
+
+                                                                        String colorInput = StringArgumentType.getString(ctx, "color")
+                                                                                .replace("#", "")
+                                                                                .replace("0x", "")
+                                                                                .replace("0X", "");
+
+                                                                        try {
+                                                                            county.color = (int) Long.parseLong(colorInput, 16);
+                                                                        } catch (NumberFormatException e) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("Invalid hexadecimal color.")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        WorldCanvasData.replaceAll(
+                                                                                counties,
+                                                                                WorldCanvasData.getTownsSnapshot()
+                                                                        );
+
+                                                                        ctx.getSource().sendSuccess(
+                                                                                () -> Component.literal("Updated color of " + county.name),
+                                                                                true
+                                                                        );
+
+                                                                        return 1;
+                                                                    })
+                                                            )
+                                                    )
+
+                                                    // EDIT COORDINATES
+                                                    .then(Commands.literal("coordinates")
+                                                            .then(Commands.argument("coordinates", StringArgumentType.greedyString())
+                                                                    .executes(ctx -> {
+
+                                                                        List<WorldCanvasData.County> counties = CountyManager.getAllCounties();
+
+                                                                        WorldCanvasData.County county = findCounty(
+                                                                                counties,
+                                                                                StringArgumentType.getString(ctx, "county"),
+                                                                                ctx.getSource()
+                                                                        );
+
+                                                                        if (county == null) return 0;
+
+                                                                        String coordinates = StringArgumentType.getString(ctx, "coordinates");
+
+                                                                        String[] values = coordinates.trim().split("\\s+");
+
+                                                                        if (values.length < 6 || values.length % 2 != 0) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("You need at least 3 X/Z coordinate pairs.")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        List<WorldCanvasData.Vertex> vertices = new ArrayList<>();
+
+                                                                        try {
+                                                                            for (int i = 0; i < values.length; i += 2) {
+                                                                                int x = Integer.parseInt(values[i]);
+                                                                                int z = Integer.parseInt(values[i + 1]);
+
+                                                                                vertices.add(new WorldCanvasData.Vertex(x, z));
+                                                                            }
+                                                                        } catch (NumberFormatException e) {
+                                                                            ctx.getSource().sendFailure(
+                                                                                    Component.literal("Invalid coordinates.")
+                                                                            );
+                                                                            return 0;
+                                                                        }
+
+                                                                        county.vertices.clear();
+                                                                        county.vertices.addAll(vertices);
+
+                                                                        WorldCanvasData.replaceAll(
+                                                                                counties,
+                                                                                WorldCanvasData.getTownsSnapshot()
+                                                                        );
+
+                                                                        ctx.getSource().sendSuccess(
+                                                                                () -> Component.literal("Updated coordinates of " + county.name),
+                                                                                true
+                                                                        );
+
+                                                                        return 1;
+                                                                    })
+                                                            )
+                                                    )
+                                            )
+                                    )
+                            )
+            );
+        });
+
+        int townSize = 32;
+
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            dispatcher.register(
+                    Commands.literal("town")
+                            .then(Commands.literal("create")
+                                    .then(Commands.argument("name", StringArgumentType.string())
+                                            .then(Commands.argument("color", StringArgumentType.word())
+                                                    .executes(ctx -> {
+
+                                                        ServerPlayer player =
+                                                                ctx.getSource().getPlayerOrException();
+
+                                                        String name =
+                                                                StringArgumentType.getString(ctx, "name");
+
+                                                        String colorInput =
+                                                                StringArgumentType.getString(ctx, "color");
+
+                                                        // Use player UUID as town ID.
+                                                        // This guarantees one town per player.
+                                                        String id = player.getUUID().toString();
+
+                                                        if (TownManager.townExists(id)) {
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal(
+                                                                            "You already own a town!"
+                                                                    )
+                                                            );
+                                                            return 0;
+                                                        }
+
+                                                        // Parse hexadecimal color.
+                                                        int color;
+
+                                                        try {
+                                                            String hex = colorInput
+                                                                    .replace("#", "")
+                                                                    .replace("0x", "")
+                                                                    .replace("0X", "");
+
+                                                            long parsed = Long.parseLong(hex, 16);
+
+                                                            if (hex.length() == 6) {
+                                                                parsed |= 0xFF000000L;
+                                                            } else if (hex.length() != 8) {
+                                                                throw new NumberFormatException();
+                                                            }
+
+                                                            if (parsed > 0xFFFFFFFFL) {
+                                                                throw new NumberFormatException();
+                                                            }
+
+                                                            color = (int) parsed;
+
+                                                        } catch (NumberFormatException e) {
+
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal(
+                                                                            "Invalid color! Use #RRGGBB or #AARRGGBB."
+                                                                    )
+                                                            );
+
+                                                            return 0;
+                                                        }
+
+                                                        // Calculate town boundaries.
+                                                        int centerX = player.blockPosition().getX();
+                                                        int centerZ = player.blockPosition().getZ();
+
+                                                        int minX = centerX - townSize / 2;
+                                                        int maxX = centerX + townSize / 2;
+
+                                                        int minZ = centerZ - townSize / 2;
+                                                        int maxZ = centerZ + townSize / 2;
+
+                                                        List<WorldCanvasData.Vertex> vertices =
+                                                                new ArrayList<>();
+
+                                                        vertices.add(new WorldCanvasData.Vertex(minX, minZ));
+                                                        vertices.add(new WorldCanvasData.Vertex(maxX, minZ));
+                                                        vertices.add(new WorldCanvasData.Vertex(maxX, maxZ));
+                                                        vertices.add(new WorldCanvasData.Vertex(minX, maxZ));
+
+                                                        // Check overlap with existing towns.
+                                                        List<WorldCanvasData.Town> existingTowns =
+                                                                TownManager.getAllTowns();
+
+                                                        for (WorldCanvasData.Town town : existingTowns) {
+
+                                                            if (polygonsOverlap(vertices, town.vertices)) {
+
+                                                                ctx.getSource().sendFailure(
+                                                                        Component.literal(
+                                                                                "Your town would overlap an existing town!"
+                                                                        )
+                                                                );
+
+                                                                return 0;
+                                                            }
+                                                        }
+
+                                                        // Register town.
+                                                        try {
+
+                                                            TownManager.registerTown(
+                                                                    id,
+                                                                    name,
+                                                                    color,
+                                                                    vertices
+                                                            );
+
+                                                        } catch (IllegalArgumentException e) {
+
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal(e.getMessage())
+                                                            );
+
+                                                            return 0;
+                                                        }
+
+                                                        ctx.getSource().sendSuccess(
+                                                                () -> Component.literal(
+                                                                        "Successfully created town "
+                                                                                + name
+                                                                                + "! Size: "
+                                                                                + townSize
+                                                                                + "x"
+                                                                                + townSize
+                                                                                + " blocks."
+                                                                ),
+                                                                true
+                                                        );
+
+                                                        return 1;
+                                                    })
+                                            )
+                                    )
+                            )
+                            .then(Commands.literal("remove")
+                                    .executes(ctx -> {
+
+                                        ServerPlayer player =
+                                                ctx.getSource().getPlayerOrException();
+
+                                        String id = player.getUUID().toString();
+
+                                        if (!TownManager.removeTown(id)) {
+                                            ctx.getSource().sendFailure(
+                                                    Component.literal("You don't own a town!")
+                                            );
+                                            return 0;
+                                        }
+
+                                        ctx.getSource().sendSuccess(
+                                                () -> Component.literal("Your town has been removed!"),
+                                                true
+                                        );
+
+                                        return 1;
+                                    })
                             )
             );
         });
