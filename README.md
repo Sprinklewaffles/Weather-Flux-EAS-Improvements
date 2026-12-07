@@ -2,6 +2,8 @@
 
 A Minecraft mod adding improvements to Weather Flux's EAS System.
 
+### THIS MOD REQUIRES WEATHER FLUX
+
 ![WarnGen Image](https://cdn.modrinth.com/data/cached_images/e9c5a704912a47cf2eac49f46b7f78d308122800.png)
 
 ## Features
