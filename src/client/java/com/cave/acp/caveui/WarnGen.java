@@ -282,8 +282,8 @@ public class WarnGen {
         long currentMs = System.currentTimeMillis();
         long frameMs = currentMs + (long) ((currentFrame - totalFrames) * FRAME_INTERVAL_SECONDS * 1000.0);
         java.time.Instant instant = java.time.Instant.ofEpochMilli(frameMs);
-        java.time.ZonedDateTime zdt = instant.atZone(java.time.ZoneId.systemDefault());
-        java.time.format.DateTimeFormatter formatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm E dd-MMM");
+        java.time.ZonedDateTime zdt = instant.atZone(java.time.ZoneOffset.UTC);
+        java.time.format.DateTimeFormatter formatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm 'UTC' E dd-MMM", java.util.Locale.US);
         return zdt.format(formatter);
     }
 
@@ -291,11 +291,15 @@ public class WarnGen {
         initW = screenWidth; initH = screenHeight; initTopOffset = topOffset;
         freeDotX = 0;
         freeDotY = 0;
+        panelX   = 6;
         panelY   = topOffset + 4;
         mapAreaY = topOffset;
 
-        panelW = (int) Math.max(350, (screenWidth * 0.32) / PANEL_SCALE);
-        panelH = (int) Math.max(420, (screenHeight * 0.65) / PANEL_SCALE);
+        int maxAvailW = Math.max(260, (int) ((screenWidth - 12) / PANEL_SCALE));
+        int maxAvailH = Math.max(180, (int) ((screenHeight - topOffset - 10) / PANEL_SCALE));
+
+        panelW = Math.min(maxAvailW, Math.max(320, (int) ((screenWidth * 0.34) / PANEL_SCALE)));
+        panelH = Math.min(maxAvailH, Math.max(300, (int) ((screenHeight * 0.72) / PANEL_SCALE)));
     }
 
     public void setRadarTransform(double panX, double panY, double zoom, int mapW, int mapH, int mapY, long lastScan) {
@@ -714,6 +718,13 @@ public class WarnGen {
 
     private void renderPanel(GuiGraphics g, Font font, int mouseX, int mouseY, int sw, int sh) {
         checkboxPositions.clear();
+
+        int maxAvailW = Math.max(260, (int) ((sw - 12) / PANEL_SCALE));
+        int maxAvailH = Math.max(180, (int) ((sh - mapAreaY - 10) / PANEL_SCALE));
+        panelW = Math.min(panelW, maxAvailW);
+        panelH = Math.min(panelH, maxAvailH);
+        panelX = Math.max(0, Math.min((int) (sw - panelW * PANEL_SCALE), panelX));
+        panelY = Math.max(mapAreaY + 2, Math.min((int) (sh - panelH * PANEL_SCALE - 2), panelY));
 
         g.pose().pushMatrix();
         g.pose().scale(PANEL_SCALE, PANEL_SCALE);

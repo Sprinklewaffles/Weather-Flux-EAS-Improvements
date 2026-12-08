@@ -323,6 +323,7 @@ public class WarningTextScreen {
         if (success) {
             showingConfirmation = false;
             this.open = false;
+            generator.getWarnGen().resetAndClose();
             System.out.println("[WarnGen] Issuance complete - window closing");
         } else {
             System.out.println("[WarnGen] Issuance failed");
