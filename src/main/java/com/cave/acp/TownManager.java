@@ -31,6 +31,11 @@ public class TownManager {
         return null;
     }
 
+    public static boolean townNameExists(String name) {
+        return WorldCanvasData.getTownsSnapshot().stream()
+                .anyMatch(town -> town.name.equalsIgnoreCase(name));
+    }
+
     public static List<WorldCanvasData.Town> getAllTowns() {
         return WorldCanvasData.getTownsSnapshot();
     }

@@ -4,13 +4,15 @@ import com.cave.acp.caveui.CaveUI;
 import com.cave.acp.caveui.ClientWarningState;
 import com.cave.acp.caveui.IssuedWarningsManager;
 import com.cave.acp.caveui.WorldMapTerrainCache;
-import com.cave.acp.command.cave;
+import com.cave.acp.configui.ConfigScreen;
+import com.cave.acp.network.BroadcasterAwipsNetwork;
 import com.cave.acp.network.CaveNetwork;
 import com.cave.acp.network.SyncWarningsPacket;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 
 public final class ExampleModClient implements ClientModInitializer {
     @Override
@@ -20,8 +22,22 @@ public final class ExampleModClient implements ClientModInitializer {
                 (payload, context) -> context.client().execute(() -> context.client().setScreen(new CaveUI())));
         ClientPlayNetworking.registerGlobalReceiver(SyncWarningsPacket.TYPE,
                 (payload, context) -> context.client().execute(() -> ClientWarningState.updateWarnings(payload.warnings())));
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-                cave.register(dispatcher));
+        ClientPlayNetworking.registerGlobalReceiver(
+                BroadcasterAwipsNetwork.OpenConfigScreenPayload.TYPE,
+                (payload, context) -> {
+                    AwipsCavePlugin.LOGGER.info(
+                            "[CAVE CONFIG] Client received {} entries: {}",
+                            payload.config().size(),
+                            payload.config()
+                    );
+
+                    context.client().execute(() ->
+                            context.client().setScreen(
+                                    new ConfigScreen(payload.config())
+                            )
+                    );
+                }
+        );
         AwipsCavePlugin.LOGGER.info("EAS Improvements Plugin client initialized");
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {

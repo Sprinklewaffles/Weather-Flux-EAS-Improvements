@@ -1,9 +1,6 @@
 package com.cave.acp.network;
 
-import com.cave.acp.AwipsCavePlugin;
-import com.cave.acp.BroadcasterAwipsData;
-import com.cave.acp.ServerActiveWarnings;
-import com.cave.acp.WorldCanvasData;
+import com.cave.acp.*;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -23,6 +20,10 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.material.MapColor;
+
+import java.util.Map;
+import java.util.LinkedHashMap;
+
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -61,6 +62,59 @@ public final class BroadcasterAwipsNetwork {
         }
     }
 
+    public record OpenConfigScreenPayload(
+            Map<String, Integer> config
+    ) implements CustomPacketPayload {
+
+        public static final Type<OpenConfigScreenPayload> TYPE =
+                new Type<>(AwipsCavePlugin.id("open_config_screen"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, OpenConfigScreenPayload> CODEC =
+                StreamCodec.of(
+                        (buf, p) -> {
+                            buf.writeVarInt(p.config.size());
+
+                            for (Map.Entry<String, Integer> entry : p.config.entrySet()) {
+                                buf.writeUtf(entry.getKey());
+                                buf.writeVarInt(entry.getValue());
+                            }
+                        },
+                        buf -> {
+                            int size = buf.readVarInt();
+
+                            Map<String, Integer> config = new LinkedHashMap<>();
+
+                            for (int i = 0; i < size; i++) {
+                                String key = buf.readUtf();
+                                int value = buf.readVarInt();
+
+                                config.put(key, value);
+                            }
+
+                            return new OpenConfigScreenPayload(config);
+                        }
+                );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public static void openConfigScreen(ServerPlayer player) {
+        WorldConfigData.ensureLoaded();
+
+        Map<String, Integer> config = WorldConfigData.getConfigSnapshot();
+
+        AwipsCavePlugin.LOGGER.info(
+                "[CAVE CONFIG] Server sending {} entries: {}",
+                config.size(),
+                config
+        );
+
+        ServerPlayNetworking.send(player, new OpenConfigScreenPayload(config));
+    }
+
     public record SaveWorldCanvasPayload(
             List<WorldCanvasData.County> counties,
             List<WorldCanvasData.Town> towns
@@ -73,6 +127,41 @@ public final class BroadcasterAwipsNetwork {
                         buf -> {
                             CanvasLists lists = readCanvasLists(buf);
                             return new SaveWorldCanvasPayload(lists.counties, lists.towns);
+                        }
+                );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    public record SaveConfigPayload(
+            Map<String, Integer> config
+    ) implements CustomPacketPayload {
+
+        public static final Type<SaveConfigPayload> TYPE =
+                new Type<>(AwipsCavePlugin.id("save_config"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, SaveConfigPayload> CODEC =
+                StreamCodec.of(
+                        (buf, p) -> {
+                            buf.writeVarInt(p.config.size());
+
+                            for (Map.Entry<String, Integer> entry : p.config.entrySet()) {
+                                buf.writeUtf(entry.getKey());
+                                buf.writeVarInt(entry.getValue());
+                            }
+                        },
+                        buf -> {
+                            int size = buf.readVarInt();
+                            Map<String, Integer> config = new LinkedHashMap<>();
+
+                            for (int i = 0; i < size; i++) {
+                                config.put(buf.readUtf(), buf.readVarInt());
+                            }
+
+                            return new SaveConfigPayload(config);
                         }
                 );
 
@@ -889,6 +978,7 @@ public final class BroadcasterAwipsNetwork {
         PayloadTypeRegistry.playC2S().register(SaveWorldCanvasPayload.TYPE, SaveWorldCanvasPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(IssueWarningPayload.TYPE, IssueWarningPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(CancelWarningPayload.TYPE, CancelWarningPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(SaveConfigPayload.TYPE, SaveConfigPayload.CODEC);
 
         PayloadTypeRegistry.playS2C().register(SyncBroadcasterAwipsPayload.TYPE, SyncBroadcasterAwipsPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(OpenWorldCanvasPayload.TYPE, OpenWorldCanvasPayload.CODEC);
@@ -896,6 +986,8 @@ public final class BroadcasterAwipsNetwork {
         PayloadTypeRegistry.playS2C().register(SyncWorldCanvasPayload.TYPE, SyncWorldCanvasPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BroadcastIssuedWarningPayload.TYPE, BroadcastIssuedWarningPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BroadcastCancelledWarningPayload.TYPE, BroadcastCancelledWarningPayload.CODEC);
+
+        PayloadTypeRegistry.playS2C().register(OpenConfigScreenPayload.TYPE, OpenConfigScreenPayload.CODEC);
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer joining = handler.getPlayer();
@@ -920,6 +1012,15 @@ public final class BroadcasterAwipsNetwork {
         ServerPlayNetworking.registerGlobalReceiver(RequestBroadcasterAwipsPayload.TYPE, (payload, context) -> {
             context.server().execute(() -> sendSyncToPlayer(context.player(), payload.pos()));
         });
+
+        ServerPlayNetworking.registerGlobalReceiver(
+                SaveConfigPayload.TYPE,
+                (payload, context) -> {
+                    context.server().execute(() -> {
+                        WorldConfigData.replaceAll(payload.config());
+                    });
+                }
+        );
 
         ServerPlayNetworking.registerGlobalReceiver(BroadcasterAwipsActionPayload.TYPE, (payload, context) -> {
             context.server().execute(() -> {

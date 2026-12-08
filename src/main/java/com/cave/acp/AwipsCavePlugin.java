@@ -31,6 +31,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
@@ -232,18 +236,18 @@ public final class AwipsCavePlugin implements ModInitializer {
             WorldCanvasData.Vertex c,
             WorldCanvasData.Vertex d
     ) {
-
         long o1 = orientation(a, b, c);
         long o2 = orientation(a, b, d);
         long o3 = orientation(c, d, a);
         long o4 = orientation(c, d, b);
 
-        if (o1 != o2 && o3 != o4
-                && o1 != 0 && o2 != 0
-                && o3 != 0 && o4 != 0) {
+        // Proper intersection
+        if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0))
+                && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) {
             return true;
         }
 
+        // Collinear intersections and touching endpoints
         return (o1 == 0 && onSegment(a, c, b))
                 || (o2 == 0 && onSegment(a, d, b))
                 || (o3 == 0 && onSegment(c, a, d))
@@ -255,9 +259,8 @@ public final class AwipsCavePlugin implements ModInitializer {
             WorldCanvasData.Vertex b,
             WorldCanvasData.Vertex c
     ) {
-
-        return (long) (b.x() - a.x()) * (c.z() - a.z())
-                - (long) (b.z() - a.z()) * (c.x() - a.x());
+        return ((long) b.x() - a.x()) * ((long) c.z() - a.z())
+                - ((long) b.z() - a.z()) * ((long) c.x() - a.x());
     }
 
     private static boolean onSegment(
@@ -265,7 +268,6 @@ public final class AwipsCavePlugin implements ModInitializer {
             WorldCanvasData.Vertex b,
             WorldCanvasData.Vertex c
     ) {
-
         return b.x() >= Math.min(a.x(), c.x())
                 && b.x() <= Math.max(a.x(), c.x())
                 && b.z() >= Math.min(a.z(), c.z())
@@ -276,7 +278,6 @@ public final class AwipsCavePlugin implements ModInitializer {
             WorldCanvasData.Vertex point,
             List<WorldCanvasData.Vertex> polygon
     ) {
-
         boolean inside = false;
 
         for (int i = 0, j = polygon.size() - 1;
@@ -286,12 +287,17 @@ public final class AwipsCavePlugin implements ModInitializer {
             WorldCanvasData.Vertex a = polygon.get(i);
             WorldCanvasData.Vertex b = polygon.get(j);
 
-            if ((a.z() > point.z()) != (b.z() > point.z())
-                    && point.x() < (double) (b.x() - a.x())
-                    * (point.z() - a.z())
-                    / (b.z() - a.z()) + a.x()) {
+            if ((a.z() > point.z()) != (b.z() > point.z())) {
 
-                inside = !inside;
+                double intersectionX =
+                        ((double) b.x() - a.x())
+                                * ((double) point.z() - a.z())
+                                / ((double) b.z() - a.z())
+                                + a.x();
+
+                if (point.x() < intersectionX) {
+                    inside = !inside;
+                }
             }
         }
 
@@ -367,73 +373,71 @@ public final class AwipsCavePlugin implements ModInitializer {
                                     .then(Commands.literal("create")
                                             .then(Commands.argument("name", StringArgumentType.string())
                                                     .then(Commands.argument("color", StringArgumentType.word())
-                                                            .then(Commands.argument("coordinates", StringArgumentType.greedyString())
-                                                                    .executes(ctx -> {
+                                                            .then(Commands.argument("size", IntegerArgumentType.integer())
+                                                                    .then(Commands.argument("coordinates", BlockPosArgument.blockPos())
+                                                                        .executes(ctx -> {
 
-                                                                        String name = StringArgumentType.getString(ctx, "name");
-                                                                        String colorInput = StringArgumentType.getString(ctx, "color");
+                                                                            String name = StringArgumentType.getString(ctx, "name");
+                                                                            String colorInput = StringArgumentType.getString(ctx, "color");
 
-                                                                        int color;
+                                                                            int color;
 
-                                                                        try {
-                                                                            color = (int) Long.parseLong(
-                                                                                    colorInput.replace("#", "").replace("0x", ""),
-                                                                                    16
-                                                                            );
-                                                                        } catch (NumberFormatException e) {
-                                                                            ctx.getSource().sendFailure(
-                                                                                    Component.literal("Invalid hexadecimal color. Example: #FFFF0000")
-                                                                            );
-                                                                            return 0;
-                                                                        }
-
-                                                                        String coordinates = StringArgumentType.getString(ctx, "coordinates");
-                                                                        String[] values = coordinates.trim().split("\\s+");
-
-                                                                        if (values.length < 6 || values.length % 2 != 0) {
-                                                                            ctx.getSource().sendFailure(
-                                                                                    Component.literal("You need at least 3 X/Z coordinate pairs.")
-                                                                            );
-                                                                            return 0;
-                                                                        }
-
-                                                                        List<WorldCanvasData.Vertex> vertices = new ArrayList<>();
-
-                                                                        try {
-                                                                            for (int i = 0; i < values.length; i += 2) {
-                                                                                int x = Integer.parseInt(values[i]);
-                                                                                int z = Integer.parseInt(values[i + 1]);
-
-                                                                                vertices.add(new WorldCanvasData.Vertex(x, z));
+                                                                            try {
+                                                                                color = (int) Long.parseLong(
+                                                                                        colorInput.replace("#", "").replace("0x", ""),
+                                                                                        16
+                                                                                );
+                                                                            } catch (NumberFormatException e) {
+                                                                                ctx.getSource().sendFailure(
+                                                                                        Component.literal("Invalid hexadecimal color. Example: #FFFF0000")
+                                                                                );
+                                                                                return 0;
                                                                             }
-                                                                        } catch (NumberFormatException e) {
-                                                                            ctx.getSource().sendFailure(
-                                                                                    Component.literal("Invalid coordinates.")
+
+                                                                            int size = IntegerArgumentType.getInteger(ctx, "size");
+
+                                                                            if (size <= 0) {
+                                                                                ctx.getSource().sendFailure(
+                                                                                        Component.literal("Town size must be greater than zero.")
+                                                                                );
+                                                                                return 0;
+                                                                            }
+
+                                                                            BlockPos pos = BlockPosArgument.getLoadedBlockPos(ctx, "coordinates");
+
+                                                                            int centerX = pos.getX();
+                                                                            int centerZ = pos.getZ();
+
+                                                                            int halfSize = size / 2;
+
+                                                                            List<WorldCanvasData.Vertex> vertices = new ArrayList<>(List.of(
+                                                                                    new WorldCanvasData.Vertex(centerX - halfSize, centerZ - halfSize),
+                                                                                    new WorldCanvasData.Vertex(centerX + halfSize, centerZ - halfSize),
+                                                                                    new WorldCanvasData.Vertex(centerX + halfSize, centerZ + halfSize),
+                                                                                    new WorldCanvasData.Vertex(centerX - halfSize, centerZ + halfSize)
+                                                                            ));
+
+                                                                            TownManager.registerTown(
+                                                                                    java.util.UUID.randomUUID().toString(),
+                                                                                    name,
+                                                                                    color,
+                                                                                    vertices
                                                                             );
-                                                                            return 0;
-                                                                        }
 
-                                                                        TownManager.registerTown(
-                                                                                java.util.UUID.randomUUID().toString(),
-                                                                                name,
-                                                                                color,
-                                                                                vertices
-                                                                        );
+                                                                            ctx.getSource().sendSuccess(
+                                                                                    () -> Component.literal(
+                                                                                            "Registered town " + name +
+                                                                                                    " with " + vertices.size() + " vertices."
+                                                                                    ),
+                                                                                    true
+                                                                            );
 
-                                                                        ctx.getSource().sendSuccess(
-                                                                                () -> Component.literal(
-                                                                                        "Registered town " + name +
-                                                                                                " with " + vertices.size() + " vertices."
-                                                                                ),
-                                                                                true
-                                                                        );
-
-                                                                        return 1;
-                                                                    })
+                                                                            return 1;
+                                                                        })
                                                             )
                                                     )
                                             )
-                                    )
+                                    ))
 
                                     .then(Commands.literal("remove")
                                             .then(Commands.argument("name", StringArgumentType.string())
@@ -923,10 +927,17 @@ public final class AwipsCavePlugin implements ModInitializer {
                                             )
                                     )
                             )
+                            .then(Commands.literal("config")
+                                    .executes(ctx -> {
+                                        ServerPlayer player = ctx.getSource().getPlayerOrException();
+
+                                        BroadcasterAwipsNetwork.openConfigScreen(player);
+
+                                        return 1;
+                                    })
+                            )
             );
         });
-
-        int townSize = 128;
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(
@@ -945,6 +956,8 @@ public final class AwipsCavePlugin implements ModInitializer {
                                                         String colorInput =
                                                                 StringArgumentType.getString(ctx, "color");
 
+                                                        int townSize = WorldConfigData.getInt("townSize", 128);
+
                                                         // Use player UUID as town ID.
                                                         // This guarantees one town per player.
                                                         String id = player.getUUID().toString();
@@ -953,6 +966,14 @@ public final class AwipsCavePlugin implements ModInitializer {
                                                             ctx.getSource().sendFailure(
                                                                     Component.literal(
                                                                             "You already own a town!"
+                                                                    )
+                                                            );
+                                                            return 0;
+                                                        }
+                                                        if (TownManager.townNameExists(name)) {
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal(
+                                                                            "This town name already exists!"
                                                                     )
                                                             );
                                                             return 0;
@@ -1088,6 +1109,7 @@ public final class AwipsCavePlugin implements ModInitializer {
                                         return 1;
                                     })
                             )
+
             );
         });
 
