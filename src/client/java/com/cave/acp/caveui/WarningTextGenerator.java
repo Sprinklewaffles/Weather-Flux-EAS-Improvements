@@ -96,8 +96,6 @@ public class WarningTextGenerator {
         int selDigit = (watchNum % 9) + 1;
         int durationMinutes = warnGen.warningDurationMinutes * 2;
 
-        ZonedDateTime nowLocal = ZonedDateTime.now();
-        ZonedDateTime endLocal = nowLocal.plusMinutes(durationMinutes);
         ZonedDateTime nowUtc = Instant.now().atZone(ZoneOffset.UTC);
         ZonedDateTime endUtc = nowUtc.plusMinutes(durationMinutes);
 
@@ -106,16 +104,12 @@ public class WarningTextGenerator {
         String vtecStart = nowUtc.format(DateTimeFormatter.ofPattern("yyMMdd'T'HHmm'Z'"));
         String vtecEnd = endUtc.format(DateTimeFormatter.ofPattern("yyMMdd'T'HHmm'Z'"));
 
-        String selIssuedLocalStr = nowLocal.format(DateTimeFormatter.ofPattern("h:mm a z EEE MMM d yyyy", Locale.ENGLISH))
-                .replace(":", "");
-        String wouIssuedLocalStr = nowLocal.format(DateTimeFormatter.ofPattern("h:mm a z EEE MMM dd yyyy", Locale.ENGLISH))
-                .replace(":", "")
+        String selIssuedUtcStr = nowUtc.format(DateTimeFormatter.ofPattern("HHmm 'UTC' EEE MMM d yyyy", Locale.ENGLISH));
+        String wouIssuedUtcStr = nowUtc.format(DateTimeFormatter.ofPattern("HHmm 'UTC' EEE MMM dd yyyy", Locale.ENGLISH))
                 .toUpperCase(Locale.ROOT);
-        String startClockStr = nowLocal.format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH))
-                .replace(":", "");
-        String endClockStr = endLocal.format(DateTimeFormatter.ofPattern("h:mm a z", Locale.ENGLISH))
-                .replace(":", "");
-        String dayPeriodStr = formatDayAndPeriod(nowLocal);
+        String startClockStr = nowUtc.format(DateTimeFormatter.ofPattern("HHmm 'UTC'", Locale.ENGLISH));
+        String endClockStr = endUtc.format(DateTimeFormatter.ofPattern("HHmm 'UTC'", Locale.ENGLISH));
+        String dayPeriodStr = formatDayAndPeriod(nowUtc);
 
         String spcOffice = resolveSpcOfficeName();
         String spcOfficeUpper = spcOffice.toUpperCase(Locale.ROOT);
@@ -161,7 +155,7 @@ public class WarningTextGenerator {
         sb.append("URGENT - IMMEDIATE BROADCAST REQUESTED\n");
         sb.append(baseWatchName).append(" Number ").append(watchNum).append("\n");
         sb.append("NWS Storm Prediction Center ").append(spcOffice).append("\n");
-        sb.append(selIssuedLocalStr).append("\n\n");
+        sb.append(selIssuedUtcStr).append("\n\n");
         sb.append("The NWS Storm Prediction Center has issued a\n\n");
 
         // Locations block
@@ -212,7 +206,7 @@ public class WarningTextGenerator {
         sb.append("WOU").append(selDigit).append("\n\n");
         sb.append(upperWatchName).append(" OUTLINE UPDATE FOR WT ").append(watchNum).append("\n");
         sb.append("NWS STORM PREDICTION CENTER ").append(spcOfficeUpper).append("\n");
-        sb.append(wouIssuedLocalStr).append("\n\n");
+        sb.append(wouIssuedUtcStr).append("\n\n");
         sb.append(upperWatchName).append(" ").append(watchNum).append(" IS IN EFFECT UNTIL ")
                 .append(endClockStr.toUpperCase(Locale.ROOT)).append(" FOR THE\n");
         sb.append(" FOLLOWING LOCATIONS\n\n");
@@ -223,6 +217,8 @@ public class WarningTextGenerator {
         sb.append(".    ").append(spcOfficeUpper).append(" COUNTIES INCLUDED ARE\n\n");
         sb.append(formatCountyColumns(impactedCounties)).append("\n\n");
         sb.append("$$\n");
+
+        // hi :D
 
         return sb.toString();
     }
@@ -650,15 +646,13 @@ public class WarningTextGenerator {
     }
 
     private String formatLocalTime(int addMinutes) {
-        ZonedDateTime zdt = ZonedDateTime.now().plusMinutes(addMinutes);
-        return zdt.format(DateTimeFormatter.ofPattern("h:mm a z EEE MMM d yyyy", Locale.ENGLISH))
-                .replace(":", "");
+        ZonedDateTime zdt = Instant.now().atZone(ZoneOffset.UTC).plusMinutes(addMinutes);
+        return zdt.format(DateTimeFormatter.ofPattern("HHmm 'UTC' EEE MMM d yyyy", Locale.ENGLISH));
     }
 
     private String formatExpirationClock(int addMinutes) {
-        ZonedDateTime zdt = ZonedDateTime.now().plusMinutes(addMinutes);
-        return zdt.format(DateTimeFormatter.ofPattern("h:mm a z", Locale.ENGLISH))
-                .replace(":", "");
+        ZonedDateTime zdt = Instant.now().atZone(ZoneOffset.UTC).plusMinutes(addMinutes);
+        return zdt.format(DateTimeFormatter.ofPattern("HHmm 'UTC'", Locale.ENGLISH));
     }
 
     private String getStormLocationSection() {
@@ -1055,9 +1049,11 @@ public class WarningTextGenerator {
         } else if (warnGen.selectedProduct == 1) {
             String threatSource = (warnGen.selectedBasis > 0) ? "OBSERVED" : "RADAR INDICATED";
 
-            // NWS IBW Damage Threat Tag:
-            // Considerable: 70-79 mph winds OR 1.75"-2.50" (golf ball to tennis ball) hail
-            // Destructive:  80+ mph winds OR 2.75"+ (baseball+) hail
+            /** NWS IBW Damage Threat Tag:
+             Considerable: 70-79 mph winds OR 1.75"-2.50" (golf ball to tennis ball) hail
+             Destructive:  80+ mph winds OR 2.75"+ (baseball+) hail
+             Our mod uses the same system :)
+             */
             int svrTier = getSvrDamageTier();
             if (svrTier == 2) {
                 sb.append("THUNDERSTORM DAMAGE THREAT...DESTRUCTIVE\n");

@@ -50,7 +50,9 @@ public abstract class MinecraftClientInitMixin {
     @Unique private static boolean acp$synced = false;
     @Unique private static boolean acp$requestedThisOpen = false;
     @Unique private static boolean acp$rebuilding = false;
+    @Unique private static boolean acp$drawerExpanded = false;
 
+    @Unique private static Button acp$drawerToggleBtn;
     @Unique private static Button acp$broadcasterModeBtn;
     @Unique private static Button acp$editJurisBtn;
     @Unique private static Button acp$autoWarnBtn;
@@ -96,7 +98,7 @@ public abstract class MinecraftClientInitMixin {
                     acp$broadcasterModeBtn.active = acp$canToggleSpc;
                 }
                 if (acp$autoWarnBtn != null) {
-                    acp$autoWarnBtn.setMessage(Component.literal(acp$getAutoWarnLabel()));
+                    acp$autoWarnBtn.setMessage(Component.literal(acp$getAutoWarnLabel(160)));
                 }
                 acp$rebuildTerminalWidgets(current);
             }
@@ -111,6 +113,7 @@ public abstract class MinecraftClientInitMixin {
                 return;
             }
 
+            acp$drawerExpanded = false;
             BlockPos resolved = acp$resolveBroadcasterPos(screen);
             if (!resolved.equals(BlockPos.ZERO) && !resolved.equals(acp$broadcasterPos)) {
                 acp$requestedThisOpen = false;
@@ -132,13 +135,27 @@ public abstract class MinecraftClientInitMixin {
     }
 
     @Unique
+    private static int[] acp$computePanelBounds(Screen screen) {
+        int wfX = acp$getField(screen, "x", (screen.width / 2) - 130);
+        int tabsY = acp$getField(screen, "tabsY", (screen.height / 2) - 82);
+        int availableLeft = wfX - 10;
+        boolean compactDrawer = availableLeft < 120;
+        int panelW = compactDrawer ? Math.min(160, Math.max(126, screen.width - 12)) : Math.min(160, availableLeft);
+        int panelH = Math.min(166, Math.max(132, screen.height - 32));
+        int panelX = compactDrawer ? 4 : Math.max(4, wfX - 6 - panelW);
+        int panelY = Math.max(22, Math.min(tabsY, screen.height - panelH - 6));
+        return new int[]{panelX, panelY, panelW, panelH, compactDrawer ? 1 : 0};
+    }
+
+    @Unique
     private static void acp$forceSettingsModeIfNeeded(Screen screen) {
         if (acp$rebuilding) return;
 
         boolean wasSendTab = acp$getField(screen, "sendTab", false);
         boolean hasAlertButton = false;
         for (AbstractWidget w : Screens.getButtons(screen)) {
-            if (w == acp$broadcasterModeBtn || w == acp$editJurisBtn || w == acp$autoWarnBtn || acp$terminalWidgets.contains(w)) {
+            if (w == acp$broadcasterModeBtn || w == acp$editJurisBtn || w == acp$autoWarnBtn
+                    || w == acp$drawerToggleBtn || acp$terminalWidgets.contains(w)) {
                 continue;
             }
             String txt = w.getMessage().getString().trim();
@@ -212,7 +229,8 @@ public abstract class MinecraftClientInitMixin {
         int tabsY = acp$getField(screen, "tabsY", (screen.height / 2) - 82);
         int wfX = acp$getField(screen, "x", (screen.width / 2) - 130);
         buttons.removeIf(w -> {
-            if (w == acp$broadcasterModeBtn || w == acp$editJurisBtn || w == acp$autoWarnBtn || acp$terminalWidgets.contains(w)) {
+            if (w == acp$broadcasterModeBtn || w == acp$editJurisBtn || w == acp$autoWarnBtn
+                    || w == acp$drawerToggleBtn || acp$terminalWidgets.contains(w)) {
                 return false;
             }
             if (w instanceof net.minecraft.client.gui.components.EditBox && w.getY() < tabsY + 55) {
@@ -240,7 +258,8 @@ public abstract class MinecraftClientInitMixin {
         }
 
         for (AbstractWidget w : buttons) {
-            if (w == acp$broadcasterModeBtn || w == acp$editJurisBtn || w == acp$autoWarnBtn || acp$terminalWidgets.contains(w)) {
+            if (w == acp$broadcasterModeBtn || w == acp$editJurisBtn || w == acp$autoWarnBtn
+                    || w == acp$drawerToggleBtn || acp$terminalWidgets.contains(w)) {
                 continue;
             }
             String txt = w.getMessage().getString().trim();
@@ -279,10 +298,27 @@ public abstract class MinecraftClientInitMixin {
             acp$broadcasterModeBtn.active = acp$canToggleSpc;
         }
 
-        int panelW = 160;
-        int panelX = Math.max(6, (screen.width / 2) - 165 - panelW);
-        int panelY = Math.max(24, (screen.height / 2) - 82);
+        int[] bounds = acp$computePanelBounds(screen);
+        int panelX = bounds[0];
+        int panelY = bounds[1];
+        int panelW = bounds[2];
+        boolean compactDrawer = bounds[4] == 1;
+        boolean showPanelBody = !compactDrawer || acp$drawerExpanded;
 
+        if (acp$drawerToggleBtn == null || !buttons.contains(acp$drawerToggleBtn)) {
+            acp$drawerToggleBtn = Button.builder(Component.literal("AWIPS \u25B8"), b -> {
+                acp$drawerExpanded = !acp$drawerExpanded;
+                acp$rebuildTerminalWidgets(screen);
+            }).bounds(4, 4, 58, 16).build();
+            buttons.add(acp$drawerToggleBtn);
+        }
+        acp$drawerToggleBtn.visible = compactDrawer;
+        acp$drawerToggleBtn.active = compactDrawer;
+        acp$drawerToggleBtn.setPosition(4, 4);
+        acp$drawerToggleBtn.setWidth(acp$drawerExpanded ? 66 : 58);
+        acp$drawerToggleBtn.setMessage(Component.literal(acp$drawerExpanded ? "AWIPS \u25C2" : "AWIPS \u25B8"));
+
+        int btnW = panelW - 12;
         if (acp$editJurisBtn == null || !buttons.contains(acp$editJurisBtn)) {
             acp$editJurisBtn = Button.builder(Component.literal("Edit Jurisdiction Map"), b -> {
                 if (!acp$spcMode && !acp$broadcasterPos.equals(BlockPos.ZERO)) {
@@ -294,18 +330,20 @@ public abstract class MinecraftClientInitMixin {
                             acp$autoWarnGenMode
                     ));
                 }
-            }).bounds(panelX + 8, panelY + 42, panelW - 16, 18).build();
+            }).bounds(panelX + 6, panelY + 40, btnW, 18).build();
             buttons.add(acp$editJurisBtn);
         }
-        acp$editJurisBtn.setPosition(panelX + 8, panelY + 42);
-        acp$editJurisBtn.visible = !acp$spcMode;
-        acp$editJurisBtn.active = !acp$spcMode;
+        acp$editJurisBtn.setPosition(panelX + 6, panelY + 40);
+        acp$editJurisBtn.setWidth(btnW);
+        acp$editJurisBtn.setMessage(Component.literal(panelW < 145 ? "Edit Juris." : "Edit Jurisdiction Map"));
+        acp$editJurisBtn.visible = showPanelBody && !acp$spcMode;
+        acp$editJurisBtn.active = showPanelBody && !acp$spcMode;
 
-        int autoWarnY = acp$spcMode ? (panelY + 42) : (panelY + 64);
+        int autoWarnY = acp$spcMode ? (panelY + 40) : (panelY + 61);
         if (acp$autoWarnBtn == null || !buttons.contains(acp$autoWarnBtn)) {
-            acp$autoWarnBtn = Button.builder(Component.literal(acp$getAutoWarnLabel()), b -> {
+            acp$autoWarnBtn = Button.builder(Component.literal(acp$getAutoWarnLabel(panelW)), b -> {
                 acp$autoWarnGenMode = (acp$autoWarnGenMode + 1) % 3;
-                b.setMessage(Component.literal(acp$getAutoWarnLabel()));
+                b.setMessage(Component.literal(acp$getAutoWarnLabel(panelW)));
                 if (!acp$broadcasterPos.equals(BlockPos.ZERO)) {
                     ClientPlayNetworking.send(new BroadcasterAwipsActionPayload(
                             acp$broadcasterPos,
@@ -316,13 +354,19 @@ public abstract class MinecraftClientInitMixin {
                             acp$autoWarnGenMode
                     ));
                 }
-            }).bounds(panelX + 8, autoWarnY, panelW - 16, 18).build();
+            }).bounds(panelX + 6, autoWarnY, btnW, 18).build();
             buttons.add(acp$autoWarnBtn);
         } else {
-            acp$autoWarnBtn.setPosition(panelX + 8, autoWarnY);
-            acp$autoWarnBtn.setMessage(Component.literal(acp$getAutoWarnLabel()));
-            acp$autoWarnBtn.visible = !acp$spcMode;
-            acp$autoWarnBtn.active = !acp$spcMode;
+            acp$autoWarnBtn.setPosition(panelX + 6, autoWarnY);
+            acp$autoWarnBtn.setWidth(btnW);
+            acp$autoWarnBtn.setMessage(Component.literal(acp$getAutoWarnLabel(panelW)));
+            acp$autoWarnBtn.visible = showPanelBody && !acp$spcMode;
+            acp$autoWarnBtn.active = showPanelBody && !acp$spcMode;
+        }
+
+        for (AbstractWidget tw : acp$terminalWidgets) {
+            tw.visible = showPanelBody;
+            tw.active = showPanelBody;
         }
 
         boolean missingTerminalWidget = false;
@@ -341,50 +385,66 @@ public abstract class MinecraftClientInitMixin {
     private static void acp$onRender(Screen screen, GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         Font font = Minecraft.getInstance().font;
 
-        int panelW = 160;
-        int panelH = 166;
-        int panelX = Math.max(6, (screen.width / 2) - 165 - panelW);
-        int panelY = Math.max(24, (screen.height / 2) - 82);
+        int[] bounds = acp$computePanelBounds(screen);
+        int panelX = bounds[0];
+        int panelY = bounds[1];
+        int panelW = bounds[2];
+        int panelH = bounds[3];
+        boolean compactDrawer = bounds[4] == 1;
 
-        g.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xFF161B22);
+        if (compactDrawer && !acp$drawerExpanded) {
+            if (acp$broadcasterModeBtn != null && acp$broadcasterModeBtn.visible) {
+                acp$broadcasterModeBtn.render(g, mouseX, mouseY, partialTick);
+            }
+            if (acp$drawerToggleBtn != null && acp$drawerToggleBtn.visible) {
+                acp$drawerToggleBtn.render(g, mouseX, mouseY, partialTick);
+            }
+            return;
+        }
+
+        g.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xF0161B22);
         g.renderOutline(panelX, panelY, panelW, panelH, 0xFF4B5563);
         g.fill(panelX + 1, panelY + 1, panelX + panelW - 1, panelY + 3, 0xFF38B6FF);
 
-        g.drawString(font, "AWIPS / CAVE Link", panelX + 8, panelY + 8, 0xFF58C4FF, true);
+        g.drawString(font, "AWIPS / CAVE Link", panelX + 6, panelY + 7, 0xFF58C4FF, true);
 
         String officeLine = acp$spcMode ? "SPC" : acp$jurisName;
-        if (font.width(officeLine) > panelW - 16) {
-            officeLine = font.plainSubstrByWidth(officeLine, panelW - 22) + "...";
+        if (font.width(officeLine) > panelW - 12) {
+            officeLine = font.plainSubstrByWidth(officeLine, panelW - 18) + "...";
         }
-        g.drawString(font, officeLine, panelX + 8, panelY + 20, 0xFFFFFFFF, true);
+        g.drawString(font, officeLine, panelX + 6, panelY + 18, 0xFFFFFFFF, true);
 
         String countySummary = acp$spcMode
                 ? "Jurisdiction: Global"
-                : ("Jurisdiction: " + acp$selectedCountyIds.size()
+                : ("Juris: " + acp$selectedCountyIds.size()
                    + (acp$selectedCountyIds.size() == 1 ? " county" : " counties"));
-        g.drawString(font, countySummary, panelX + 8, panelY + 31, 0xFFD0D7DE, true);
+        g.drawString(font, countySummary, panelX + 6, panelY + 29, 0xFFD0D7DE, true);
 
-        int dividerY = acp$spcMode ? (panelY + 46) : (panelY + 87);
-        int listTitleY = acp$spcMode ? (panelY + 51) : (panelY + 92);
-        int listStartY = acp$spcMode ? (panelY + 64) : (panelY + 105);
+        int dividerY = acp$spcMode ? (panelY + 44) : (panelY + 83);
+        int listTitleY = acp$spcMode ? (panelY + 49) : (panelY + 88);
+        int listStartY = acp$spcMode ? (panelY + 61) : (panelY + 100);
 
-        g.fill(panelX + 6, dividerY, panelX + panelW - 6, dividerY + 1, 0xFF3B4450);
-        g.drawString(font, "Bound Laptops (" + acp$terminals.size() + ")", panelX + 8, listTitleY, 0xFFE6EDF3, true);
+        g.fill(panelX + 5, dividerY, panelX + panelW - 5, dividerY + 1, 0xFF3B4450);
+        g.drawString(font, "Bound Laptops (" + acp$terminals.size() + ")", panelX + 6, listTitleY, 0xFFE6EDF3, true);
 
         if (acp$terminals.isEmpty()) {
-            g.drawString(font, acp$synced ? "None bound" : "Syncing...", panelX + 8, listStartY + 1, 0xFF9CA3AF, true);
+            g.drawString(font, acp$synced ? "None bound" : "Syncing...", panelX + 6, listStartY + 1, 0xFF9CA3AF, true);
         } else {
             int maxRows = Math.min(3, acp$terminals.size());
+            int nameMaxW = Math.max(36, panelW - 68);
             for (int i = 0; i < maxRows; i++) {
                 BroadcasterAwipsData.BoundTerminal t = acp$terminals.get(i);
-                int rowY = listStartY + i * 19;
-                String pName = font.plainSubstrByWidth(t.playerName(), 70);
-                g.drawString(font, pName, panelX + 8, rowY + 4, 0xFFFFFFFF, true);
+                int rowY = listStartY + i * 18;
+                String pName = font.plainSubstrByWidth(t.playerName(), nameMaxW);
+                g.drawString(font, pName, panelX + 6, rowY + 4, 0xFFFFFFFF, true);
             }
         }
 
         if (acp$broadcasterModeBtn != null && acp$broadcasterModeBtn.visible) {
             acp$broadcasterModeBtn.render(g, mouseX, mouseY, partialTick);
+        }
+        if (acp$drawerToggleBtn != null && acp$drawerToggleBtn.visible) {
+            acp$drawerToggleBtn.render(g, mouseX, mouseY, partialTick);
         }
         if (acp$editJurisBtn != null && acp$editJurisBtn.visible) {
             acp$editJurisBtn.render(g, mouseX, mouseY, partialTick);
@@ -405,8 +465,12 @@ public abstract class MinecraftClientInitMixin {
     }
 
     @Unique
-    private static String acp$getAutoWarnLabel() {
-        return BroadcasterAwipsData.getAutoWarnModeLabel(acp$autoWarnGenMode);
+    private static String acp$getAutoWarnLabel(int panelW) {
+        String label = BroadcasterAwipsData.getAutoWarnModeLabel(acp$autoWarnGenMode);
+        if (panelW < 145 && label.startsWith("Auto-WarnGen: ")) {
+            return "AutoWarn: " + label.substring("Auto-WarnGen: ".length());
+        }
+        return label;
     }
 
     @Unique
@@ -415,16 +479,19 @@ public abstract class MinecraftClientInitMixin {
         buttons.removeAll(acp$terminalWidgets);
         acp$terminalWidgets.clear();
 
-        int panelW = 160;
-        int panelX = Math.max(6, (screen.width / 2) - 165 - panelW);
-        int panelY = Math.max(24, (screen.height / 2) - 82);
-        int listStartY = acp$spcMode ? (panelY + 63) : (panelY + 104);
+        int[] bounds = acp$computePanelBounds(screen);
+        int panelX = bounds[0];
+        int panelY = bounds[1];
+        int panelW = bounds[2];
+        boolean compactDrawer = bounds[4] == 1;
+        boolean showPanelBody = !compactDrawer || acp$drawerExpanded;
+        int listStartY = acp$spcMode ? (panelY + 60) : (panelY + 99);
 
         int maxRows = Math.min(3, acp$terminals.size());
         for (int i = 0; i < maxRows; i++) {
             final int idx = i;
             BroadcasterAwipsData.BoundTerminal t = acp$terminals.get(i);
-            int rowY = listStartY + i * 19;
+            int rowY = listStartY + i * 18;
 
             Button warnToggle = Button.builder(Component.literal(t.modeLabel(acp$spcMode)), b -> {
                 BlockPos targetPos = acp$resolveBroadcasterPos(screen);
@@ -452,7 +519,7 @@ public abstract class MinecraftClientInitMixin {
                             acp$autoWarnGenMode
                     ));
                 }
-            }).bounds(panelX + panelW - 70, rowY, 35, 16).build();
+            }).bounds(panelX + panelW - 60, rowY, 32, 16).build();
 
             Button unbindBtn = Button.builder(Component.literal("X"), b -> {
                 BlockPos targetPos = acp$resolveBroadcasterPos(screen);
@@ -472,7 +539,12 @@ public abstract class MinecraftClientInitMixin {
                             acp$autoWarnGenMode
                     ));
                 }
-            }).bounds(panelX + panelW - 32, rowY, 24, 16).build();
+            }).bounds(panelX + panelW - 26, rowY, 20, 16).build();
+
+            warnToggle.visible = showPanelBody;
+            warnToggle.active = showPanelBody;
+            unbindBtn.visible = showPanelBody;
+            unbindBtn.active = showPanelBody;
 
             acp$terminalWidgets.add(warnToggle);
             acp$terminalWidgets.add(unbindBtn);

@@ -721,136 +721,41 @@ public final class BroadcasterAwipsNetwork {
             return null;
         }
 
-        List<WorldCanvasData.County> allowedCounties = new ArrayList<>();
+        List<double[]> subject = new ArrayList<>();
+        int n = Math.min(polyXs.length, polyZs.length);
+        for (int i = 0; i < n; i++) {
+            if (!Double.isNaN(polyXs[i]) && !Double.isNaN(polyZs[i])) {
+                subject.add(new double[]{polyXs[i], polyZs[i]});
+            }
+        }
+        if (subject.size() < 3) return null;
+
         Set<String> allowed = new HashSet<>(allowedCountyIds);
-        for (WorldCanvasData.County c : WorldCanvasData.getCountiesSnapshot()) {
-            if (allowed.contains(c.id) && c.vertices.size() >= 3) {
-                allowedCounties.add(c);
-            }
-        }
-        if (allowedCounties.isEmpty()) return null;
-
-        double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
-        double minZ = Double.POSITIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
-        int valid = 0;
-        for (int i = 0; i < Math.min(polyXs.length, polyZs.length); i++) {
-            if (Double.isNaN(polyXs[i]) || Double.isNaN(polyZs[i])) continue;
-            minX = Math.min(minX, polyXs[i]);
-            maxX = Math.max(maxX, polyXs[i]);
-            minZ = Math.min(minZ, polyZs[i]);
-            maxZ = Math.max(maxZ, polyZs[i]);
-            valid++;
-        }
-        if (valid < 3) return null;
-
-        int gridRes = 128;
-        double pad = Math.max(maxX - minX, maxZ - minZ) * 0.05 + 8.0;
-        minX -= pad; maxX += pad;
-        minZ -= pad; maxZ += pad;
-        double stepX = (maxX - minX) / gridRes;
-        double stepZ = (maxZ - minZ) / gridRes;
-
-        boolean[][] inside = new boolean[gridRes + 1][gridRes + 1];
-        boolean anyInside = false;
-        for (int gz = 0; gz <= gridRes; gz++) {
-            double wz = minZ + gz * stepZ;
-            for (int gx = 0; gx <= gridRes; gx++) {
-                double wx = minX + gx * stepX;
-                if (ServerActiveWarnings.isPointInPolygon(wx, wz, polyXs, polyZs)
-                        && ServerActiveWarnings.isInsideAllowedCounties(wx, wz, allowedCountyIds)) {
-                    inside[gz][gx] = true;
-                    anyInside = true;
-                }
-            }
-        }
-        if (!anyInside) return null;
-
-        List<double[]> segs = new ArrayList<>();
-        for (int gz = 0; gz < gridRes; gz++) {
-            double z0 = minZ + gz * stepZ;
-            double z1 = z0 + stepZ;
-            double zm = (z0 + z1) * 0.5;
-            for (int gx = 0; gx < gridRes; gx++) {
-                double x0 = minX + gx * stepX;
-                double x1 = x0 + stepX;
-                double xm = (x0 + x1) * 0.5;
-
-                int mask = (inside[gz][gx] ? 1 : 0)
-                        | (inside[gz][gx + 1] ? 2 : 0)
-                        | (inside[gz + 1][gx + 1] ? 4 : 0)
-                        | (inside[gz + 1][gx] ? 8 : 0);
-
-                switch (mask) {
-                    case 1, 14 -> segs.add(new double[]{x0, zm, xm, z0});
-                    case 2, 13 -> segs.add(new double[]{xm, z0, x1, zm});
-                    case 3, 12 -> segs.add(new double[]{x0, zm, x1, zm});
-                    case 4, 11 -> segs.add(new double[]{x1, zm, xm, z1});
-                    case 5     -> { segs.add(new double[]{x0, zm, xm, z0}); segs.add(new double[]{x1, zm, xm, z1}); }
-                    case 6, 9  -> segs.add(new double[]{xm, z0, xm, z1});
-                    case 7, 8  -> segs.add(new double[]{x0, zm, xm, z1});
-                    case 10    -> { segs.add(new double[]{xm, z0, x1, zm}); segs.add(new double[]{x0, zm, xm, z1}); }
-                }
-            }
-        }
-        if (segs.isEmpty()) return null;
-
-        boolean[] used = new boolean[segs.size()];
-        List<List<double[]>> loops = new ArrayList<>();
-        double eps = Math.min(stepX, stepZ) * 0.25;
-
-        for (int startIdx = 0; startIdx < segs.size(); startIdx++) {
-            if (used[startIdx]) continue;
-            used[startIdx] = true;
-            double[] first = segs.get(startIdx);
-            List<double[]> loop = new ArrayList<>();
-            loop.add(new double[]{first[0], first[1]});
-            double curX = first[2], curZ = first[3];
-            loop.add(new double[]{curX, curZ});
-
-            boolean extended = true;
-            while (extended) {
-                extended = false;
-                for (int j = 0; j < segs.size(); j++) {
-                    if (used[j]) continue;
-                    double[] s = segs.get(j);
-                    if (Math.hypot(s[0] - curX, s[1] - curZ) <= eps) {
-                        used[j] = true;
-                        curX = s[2]; curZ = s[3];
-                        loop.add(new double[]{curX, curZ});
-                        extended = true;
-                        break;
-                    } else if (Math.hypot(s[2] - curX, s[3] - curZ) <= eps) {
-                        used[j] = true;
-                        curX = s[0]; curZ = s[1];
-                        loop.add(new double[]{curX, curZ});
-                        extended = true;
-                        break;
-                    }
-                }
-            }
-            if (loop.size() >= 4) {
-                loop.remove(loop.size() - 1);
-                List<double[]> simplified = simplifyLoopServer(loop, Math.max(stepX, stepZ) * 1.1, 20);
-                if (simplified.size() >= 3) {
-                    loops.add(simplified);
-                }
-            }
-        }
-
-        if (loops.isEmpty()) return null;
-
         List<Double> outX = new ArrayList<>();
         List<Double> outZ = new ArrayList<>();
-        for (List<double[]> loop : loops) {
-            if (!outX.isEmpty()) {
-                outX.add(Double.NaN);
-                outZ.add(Double.NaN);
+
+        for (WorldCanvasData.County county : WorldCanvasData.getCountiesSnapshot()) {
+            if (!allowed.contains(county.id) || county.vertices.size() < 3) continue;
+
+            List<double[]> clipPoly = new ArrayList<>(county.vertices.size());
+            for (WorldCanvasData.Vertex v : county.vertices) {
+                clipPoly.add(new double[]{v.x(), v.z()});
             }
-            for (double[] pt : loop) {
-                outX.add(pt[0]);
-                outZ.add(pt[1]);
+
+            List<double[]> clipped = sutherlandHodgmanClip(subject, clipPoly);
+            if (clipped.size() >= 3) {
+                if (!outX.isEmpty()) {
+                    outX.add(Double.NaN);
+                    outZ.add(Double.NaN);
+                }
+                for (double[] pt : clipped) {
+                    outX.add(pt[0]);
+                    outZ.add(pt[1]);
+                }
             }
         }
+
+        if (outX.isEmpty()) return null;
 
         double[] finalXs = new double[outX.size()];
         double[] finalZs = new double[outZ.size()];
@@ -861,33 +766,60 @@ public final class BroadcasterAwipsNetwork {
         return new double[][]{finalXs, finalZs};
     }
 
-    private static List<double[]> simplifyLoopServer(List<double[]> pts, double epsilon, int maxVerts) {
-        List<double[]> res = new ArrayList<>(pts);
-        for (int i = res.size() - 1; i >= 0 && res.size() > 3; i--) {
-            double[] curr = res.get(i);
-            double[] next = res.get((i + 1) % res.size());
-            if (Math.hypot(curr[0] - next[0], curr[1] - next[1]) < epsilon) {
-                res.remove(i);
-            }
+    private static List<double[]> sutherlandHodgmanClip(List<double[]> subject, List<double[]> clipPoly) {
+        double signedArea = 0.0;
+        for (int i = 0; i < clipPoly.size(); i++) {
+            double[] a = clipPoly.get(i);
+            double[] b = clipPoly.get((i + 1) % clipPoly.size());
+            signedArea += (a[0] * b[1] - b[0] * a[1]);
         }
-        while (res.size() > maxVerts && res.size() > 3) {
-            int minIdx = 0;
-            double minArea = Double.POSITIVE_INFINITY;
-            int n = res.size();
-            for (int i = 0; i < n; i++) {
-                double[] prev = res.get((i - 1 + n) % n);
-                double[] curr = res.get(i);
-                double[] next = res.get((i + 1) % n);
-                double area = Math.abs((prev[0] - next[0]) * (curr[1] - prev[1])
-                        - (prev[0] - curr[0]) * (next[1] - prev[1])) * 0.5;
-                if (area < minArea) {
-                    minArea = area;
-                    minIdx = i;
+        double sign = signedArea >= 0.0 ? 1.0 : -1.0;
+
+        List<double[]> output = new ArrayList<>(subject);
+        for (int i = 0; i < clipPoly.size(); i++) {
+            if (output.isEmpty()) break;
+            double[] edgeStart = clipPoly.get(i);
+            double[] edgeEnd = clipPoly.get((i + 1) % clipPoly.size());
+
+            List<double[]> input = output;
+            output = new ArrayList<>();
+
+            double[] prev = input.get(input.size() - 1);
+            boolean prevInside = isInsideClipEdge(prev, edgeStart, edgeEnd, sign);
+
+            for (double[] curr : input) {
+                boolean currInside = isInsideClipEdge(curr, edgeStart, edgeEnd, sign);
+                if (currInside) {
+                    if (!prevInside) {
+                        output.add(lineIntersection(prev, curr, edgeStart, edgeEnd));
+                    }
+                    output.add(curr);
+                } else if (prevInside) {
+                    output.add(lineIntersection(prev, curr, edgeStart, edgeEnd));
                 }
+                prev = curr;
+                prevInside = currInside;
             }
-            res.remove(minIdx);
         }
-        return res;
+        return output;
+    }
+
+    private static boolean isInsideClipEdge(double[] p, double[] a, double[] b, double sign) {
+        double cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+        return cross * sign >= -1e-7;
+    }
+
+    private static double[] lineIntersection(double[] p1, double[] p2, double[] a, double[] b) {
+        double dx1 = p2[0] - p1[0];
+        double dz1 = p2[1] - p1[1];
+        double dx2 = b[0] - a[0];
+        double dz2 = b[1] - a[1];
+        double denom = dx1 * dz2 - dz1 * dx2;
+        if (Math.abs(denom) < 1e-9) {
+            return new double[]{p2[0], p2[1]};
+        }
+        double t = ((a[0] - p1[0]) * dz2 - (a[1] - p1[1]) * dx2) / denom;
+        return new double[]{p1[0] + t * dx1, p1[1] + t * dz1};
     }
 
     private static List<String> extractBriefWarningLines(String fullText) {
