@@ -128,7 +128,7 @@ public class ConfigScreen extends Screen {
         graphics.drawString(
                 this.font,
                 "Setting",
-                centerX - 120,
+                centerX - 180,
                 45,
                 0xFFAAAAAA
         );
@@ -150,7 +150,7 @@ public class ConfigScreen extends Screen {
             graphics.drawString(
                     this.font,
                     key,
-                    centerX - 120,
+                    centerX - 180,
                     y + 6,
                     0xFFFFFFFF
             );

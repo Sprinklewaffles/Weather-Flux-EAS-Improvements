@@ -60,7 +60,7 @@ import java.util.List;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
-import java.util.List;
+
 
 public final class AwipsCavePlugin implements ModInitializer {
 
@@ -578,61 +578,75 @@ public final class AwipsCavePlugin implements ModInitializer {
 
                                                     // EDIT COORDINATES
                                                     .then(Commands.literal("coordinates")
-                                                            .then(Commands.argument("coordinates", StringArgumentType.greedyString())
-                                                                    .executes(ctx -> {
+                                                            .then(Commands.argument("size", IntegerArgumentType.integer())
+                                                                    .then(Commands.argument("coordinates", BlockPosArgument.blockPos())
+                                                                            .executes(ctx -> {
 
-                                                                        List<WorldCanvasData.Town> towns = TownManager.getAllTowns();
+                                                                                List<WorldCanvasData.Town> towns = TownManager.getAllTowns();
 
-                                                                        WorldCanvasData.Town town = findTown(
-                                                                                towns,
-                                                                                StringArgumentType.getString(ctx, "town"),
-                                                                                ctx.getSource()
-                                                                        );
+                                                                                WorldCanvasData.Town town = findTown(
+                                                                                        towns,
+                                                                                        StringArgumentType.getString(ctx, "town"),
+                                                                                        ctx.getSource()
+                                                                                );
 
-                                                                        if (town == null) return 0;
+                                                                                if (town == null) return 0;
 
-                                                                        String coordinates = StringArgumentType.getString(ctx, "coordinates");
+                                                                                int size = IntegerArgumentType.getInteger(ctx, "size");
 
-                                                                        String[] values = coordinates.trim().split("\\s+");
+                                                                                if (size <= 0) {
+                                                                                    ctx.getSource().sendFailure(
+                                                                                            Component.literal("Size must be greater than 0.")
+                                                                                    );
+                                                                                    return 0;
+                                                                                }
 
-                                                                        if (values.length < 6 || values.length % 2 != 0) {
-                                                                            ctx.getSource().sendFailure(
-                                                                                    Component.literal("You need at least 3 X/Z coordinate pairs.")
-                                                                            );
-                                                                            return 0;
-                                                                        }
+                                                                                BlockPos pos = BlockPosArgument.getBlockPos(ctx, "coordinates");
 
-                                                                        List<WorldCanvasData.Vertex> vertices = new ArrayList<>();
+                                                                                int centerX = pos.getX();
+                                                                                int centerZ = pos.getZ();
 
-                                                                        try {
-                                                                            for (int i = 0; i < values.length; i += 2) {
-                                                                                int x = Integer.parseInt(values[i]);
-                                                                                int z = Integer.parseInt(values[i + 1]);
+                                                                                int halfSize = size / 2;
 
-                                                                                vertices.add(new WorldCanvasData.Vertex(x, z));
-                                                                            }
-                                                                        } catch (NumberFormatException e) {
-                                                                            ctx.getSource().sendFailure(
-                                                                                    Component.literal("Invalid coordinates.")
-                                                                            );
-                                                                            return 0;
-                                                                        }
+                                                                                town.vertices.clear();
 
-                                                                        town.vertices.clear();
-                                                                        town.vertices.addAll(vertices);
+                                                                                town.vertices.add(new WorldCanvasData.Vertex(
+                                                                                        centerX - halfSize,
+                                                                                        centerZ - halfSize
+                                                                                ));
 
-                                                                        WorldCanvasData.replaceAll(
-                                                                                WorldCanvasData.getCountiesSnapshot(),
-                                                                                towns
-                                                                        );
+                                                                                town.vertices.add(new WorldCanvasData.Vertex(
+                                                                                        centerX + halfSize,
+                                                                                        centerZ - halfSize
+                                                                                ));
 
-                                                                        ctx.getSource().sendSuccess(
-                                                                                () -> Component.literal("Updated coordinates of " + town.name),
-                                                                                true
-                                                                        );
+                                                                                town.vertices.add(new WorldCanvasData.Vertex(
+                                                                                        centerX + halfSize,
+                                                                                        centerZ + halfSize
+                                                                                ));
 
-                                                                        return 1;
-                                                                    })
+                                                                                town.vertices.add(new WorldCanvasData.Vertex(
+                                                                                        centerX - halfSize,
+                                                                                        centerZ + halfSize
+                                                                                ));
+
+                                                                                WorldCanvasData.replaceAll(
+                                                                                        WorldCanvasData.getCountiesSnapshot(),
+                                                                                        towns
+                                                                                );
+
+                                                                                ctx.getSource().sendSuccess(
+                                                                                        () -> Component.literal(
+                                                                                                "Updated " + town.name +
+                                                                                                        " | Size: " + size +
+                                                                                                        " | Center: " + centerX + ", " + centerZ
+                                                                                        ),
+                                                                                        true
+                                                                                );
+
+                                                                                return 1;
+                                                                            })
+                                                                    )
                                                             )
                                                     )
                                             )
@@ -946,6 +960,15 @@ public final class AwipsCavePlugin implements ModInitializer {
                                     .then(Commands.argument("name", StringArgumentType.string())
                                             .then(Commands.argument("color", StringArgumentType.word())
                                                     .executes(ctx -> {
+
+                                                        if (WorldConfigData.getInt("toggleSurvivalTownCreation", 1) == 0) {
+                                                            ctx.getSource().sendFailure(
+                                                                    Component.literal(
+                                                                            "This command has been disabled in config."
+                                                                    )
+                                                            );
+                                                            return 0;
+                                                        }
 
                                                         ServerPlayer player =
                                                                 ctx.getSource().getPlayerOrException();

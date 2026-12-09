@@ -97,6 +97,7 @@ public final class WorldConfigData {
 
         // Register default configurations
         CONFIG.putIfAbsent("townSize", 128);
+        CONFIG.putIfAbsent("toggleSurvivalTownCreation", 1);
 
         // Save defaults and any newly registered configurations
         save();
