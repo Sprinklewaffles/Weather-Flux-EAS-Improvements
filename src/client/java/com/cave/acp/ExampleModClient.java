@@ -5,6 +5,8 @@ import com.cave.acp.caveui.ClientWarningState;
 import com.cave.acp.caveui.IssuedWarningsManager;
 import com.cave.acp.caveui.WorldMapTerrainCache;
 import com.cave.acp.configui.ConfigScreen;
+import com.cave.acp.helpui.OpHelpScreen;
+import com.cave.acp.helpui.TownHelpScreen;
 import com.cave.acp.network.BroadcasterAwipsNetwork;
 import com.cave.acp.network.CaveNetwork;
 import com.cave.acp.network.SyncWarningsPacket;
@@ -36,6 +38,27 @@ public final class ExampleModClient implements ClientModInitializer {
                                     new ConfigScreen(payload.config())
                             )
                     );
+                }
+        );
+        ClientPlayNetworking.registerGlobalReceiver(
+                BroadcasterAwipsNetwork.OpenHelpScreenPayload.TYPE,
+                (payload, context) -> {
+
+                    context.client().execute(() -> {
+
+                        if (payload.screenType() == 0) {
+                            context.client().setScreen(
+                                    new OpHelpScreen(context.client().screen)
+                            );
+
+                        } else if (payload.screenType() == 1) {
+                            context.client().setScreen(
+                                    new TownHelpScreen(context.client().screen)
+                            );
+                        }
+
+                    });
+
                 }
         );
         AwipsCavePlugin.LOGGER.info("EAS Improvements Plugin client initialized");

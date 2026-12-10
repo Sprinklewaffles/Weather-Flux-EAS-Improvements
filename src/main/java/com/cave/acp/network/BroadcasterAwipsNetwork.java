@@ -99,6 +99,26 @@ public final class BroadcasterAwipsNetwork {
         }
     }
 
+    public record OpenHelpScreenPayload(
+            int screenType
+    ) implements CustomPacketPayload {
+
+        public static final Type<OpenHelpScreenPayload> TYPE =
+                new Type<>(AwipsCavePlugin.id("open_help_screen"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, OpenHelpScreenPayload> CODEC =
+                StreamCodec.composite(
+                        net.minecraft.network.codec.ByteBufCodecs.VAR_INT,
+                        OpenHelpScreenPayload::screenType,
+                        OpenHelpScreenPayload::new
+                );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     public static void openConfigScreen(ServerPlayer player) {
         WorldConfigData.ensureLoaded();
 
@@ -111,6 +131,20 @@ public final class BroadcasterAwipsNetwork {
         );
 
         ServerPlayNetworking.send(player, new OpenConfigScreenPayload(config));
+    }
+
+    public static void openOpHelpScreen(ServerPlayer player) {
+        ServerPlayNetworking.send(
+                player,
+                new OpenHelpScreenPayload(0)
+        );
+    }
+
+    public static void openTownHelpScreen(ServerPlayer player) {
+        ServerPlayNetworking.send(
+                player,
+                new OpenHelpScreenPayload(1)
+        );
     }
 
     public record SaveWorldCanvasPayload(
@@ -1007,8 +1041,8 @@ public final class BroadcasterAwipsNetwork {
         PayloadTypeRegistry.playS2C().register(SyncWorldCanvasPayload.TYPE, SyncWorldCanvasPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BroadcastIssuedWarningPayload.TYPE, BroadcastIssuedWarningPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BroadcastCancelledWarningPayload.TYPE, BroadcastCancelledWarningPayload.CODEC);
-
         PayloadTypeRegistry.playS2C().register(OpenConfigScreenPayload.TYPE, OpenConfigScreenPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(OpenHelpScreenPayload.TYPE, OpenHelpScreenPayload.CODEC);
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer joining = handler.getPlayer();
