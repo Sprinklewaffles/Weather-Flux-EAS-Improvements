@@ -125,7 +125,9 @@ public class AwipsCaveLaptopBlock extends Block implements EntityBlock {
                     UUID ownerUuid = resolveBoundOwnerUuid(boundPos, null, tag);
                     String ownerName = resolveBoundOwnerName(boundPos, ownerUuid, tag);
 
-                    if (ownerUuid != null && BroadcasterAwipsData.isTerminalBound(boundPos, ownerUuid, null)) {
+                    if (ownerUuid != null
+                            && BroadcasterAwipsData.isTerminalBound(boundPos, ownerUuid, null)
+                            && BroadcasterAwipsData.canPlayerBindBroadcaster(boundPos, ownerUuid)) {
                         laptopBe.setBoundBroadcasterPos(boundPos);
                         laptopBe.setOwner(ownerUuid, ownerName);
                         if (placer instanceof ServerPlayer sp && sp.getUUID().equals(ownerUuid)) {
@@ -244,7 +246,13 @@ public class AwipsCaveLaptopBlock extends Block implements EntityBlock {
                 return InteractionResult.CONSUME;
             }
 
-            BroadcasterAwipsData.bindPlayerTerminal(boundEas, serverPlayer.getUUID(), serverPlayer.getName().getString(), pos);
+            if (!BroadcasterAwipsData.bindPlayerTerminal(boundEas, serverPlayer.getUUID(), serverPlayer.getName().getString(), pos)) {
+                serverPlayer.sendSystemMessage(Component.literal(
+                        "§c[AWIPS] You do not have the SPC role required to access an SPC Broadcaster."
+                ));
+                return InteractionResult.CONSUME;
+            }
+
             BroadcasterAwipsNetwork.sendSyncToPlayer(serverPlayer, boundEas);
             CaveNetwork.openCaveUI(serverPlayer);
         }

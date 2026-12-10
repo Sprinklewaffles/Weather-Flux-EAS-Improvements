@@ -43,6 +43,22 @@ public class IssuedWarning {
         this.isEditable = false;
     }
 
+    public void applyEditUpdate(String newText, double[] newXs, double[] newYs,
+                                String updatedBy, int newProductType, int newWfAlertCode, long newExpiresTime) {
+        this.warningText = newText;
+        this.polygonXs = newXs != null ? newXs.clone() : new double[0];
+        this.polygonYs = newYs != null ? newYs.clone() : new double[0];
+        if (updatedBy != null && !updatedBy.isEmpty()) {
+            this.issuedBy = updatedBy;
+        }
+        this.productType = newProductType;
+        this.wfAlertCode = newWfAlertCode;
+        if (newExpiresTime > 0L) {
+            this.expiresTime = newExpiresTime;
+        }
+        this.warningColor = getColorForProduct(newProductType, newWfAlertCode, newText);
+    }
+
     private String generateWarningId(String username) {
         long now = System.currentTimeMillis();
         Instant instant = Instant.ofEpochMilli(now);

@@ -23,10 +23,16 @@ public class WarningTextGenerator {
         this.warnGen = warnGen;
     }
 
+    private boolean isTornadoConfirmed() {
+        return warnGen.selectedProduct == 0 && warnGen.selectedBasis >= 2;
+    }
+
     /**
      * 0 = Base (< 70 mph and < 1.75" hail)
      * 1 = Considerable (70-79 mph OR 1.75"-2.50" [golf ball to tennis ball] hail)
      * 2 = Destructive (80+ mph OR 2.75"+ [baseball+] hail)
+     * This is also the same system as the NWS IBW damage threat categories
+     * Hi!!
      */
     private int getSvrDamageTier() {
         if (warnGen.selectedProduct != 1) return 0;
@@ -217,8 +223,6 @@ public class WarningTextGenerator {
         sb.append(".    ").append(spcOfficeUpper).append(" COUNTIES INCLUDED ARE\n\n");
         sb.append(formatCountyColumns(impactedCounties)).append("\n\n");
         sb.append("$$\n");
-
-        // hi :D
 
         return sb.toString();
     }
@@ -515,13 +519,18 @@ public class WarningTextGenerator {
     }
 
     private String getHeader(List<WorldCanvasData.County> impactedCounties) {
-        String productName = getProductName();
+        boolean isEdit = warnGen.isEditingWarning();
+        String productName = (isEdit && warnGen.selectedProduct != 0)
+                ? "SEVERE WEATHER STATEMENT"
+                : getProductName();
         String site = getSiteName();
         String issuedTime = formatLocalTime(0);
 
         int durationMinutes = warnGen.warningDurationMinutes * 2;
         ZonedDateTime nowUtc = Instant.now().atZone(ZoneOffset.UTC);
-        ZonedDateTime endUtc = nowUtc.plusMinutes(durationMinutes);
+        ZonedDateTime endUtc = (isEdit && warnGen.getEditingExpiresTimeMs() > 0L)
+                ? Instant.ofEpochMilli(warnGen.getEditingExpiresTimeMs()).atZone(ZoneOffset.UTC)
+                : nowUtc.plusMinutes(durationMinutes);
 
         String wmoTimestamp = nowUtc.format(DateTimeFormatter.ofPattern("ddHHmm"));
         String purgeUtc = endUtc.format(DateTimeFormatter.ofPattern("ddHHmm"));
@@ -533,14 +542,14 @@ public class WarningTextGenerator {
 
         String wmoDataType = switch (warnGen.selectedProduct) {
             case 0 -> "WFUS54";
-            case 1 -> "WUUS54";
+            case 1 -> isEdit ? "WWUS54" : "WUUS54";
             case 2 -> "WWUS84";
             case 3 -> "WGUS54";
             default -> "WUUS54";
         };
         String awipsPilPrefix = switch (warnGen.selectedProduct) {
             case 0 -> "TOR";
-            case 1 -> "SVR";
+            case 1 -> isEdit ? "SVS" : "SVR";
             case 2 -> "SPS";
             case 3 -> "FFW";
             default -> "SVR";
@@ -553,6 +562,7 @@ public class WarningTextGenerator {
             default -> "SV";
         };
         String vtecSig = (warnGen.selectedProduct == 2) ? "Y" : "W";
+        String vtecAction = isEdit ? "CON" : "NEW";
 
         int seqNum = nextWmoSeqNumber++;
         if (nextWmoSeqNumber > 999) nextWmoSeqNumber = 100;
@@ -574,15 +584,17 @@ public class WarningTextGenerator {
             topBlock.append("OWC000-").append(purgeUtc).append("-\n");
         }
 
-        topBlock.append(String.format("/O.NEW.%s.%s.%s.%04d.%s-%s/\n\n",
-                office4, vtecPhenomena, vtecSig, eventNum, vtecStart, vtecEnd));
+        topBlock.append(String.format("/O.%s.%s.%s.%s.%04d.%s-%s/\n\n",
+                vtecAction, office4, vtecPhenomena, vtecSig, eventNum, vtecStart, vtecEnd));
+
+        String leadAction = isEdit ? "has updated the" : "has issued a";
 
         return topBlock +
                 "BULLETIN - IMMEDIATE BROADCAST REQUESTED\n" +
                 productName + "\n" +
                 "National Weather Service " + site + "\n" +
                 issuedTime + "\n\n" +
-                "The National Weather Service in " + site + " has issued a";
+                "The National Weather Service in " + site + " " + leadAction;
     }
 
     private String getTitleLine() {
@@ -641,6 +653,10 @@ public class WarningTextGenerator {
     }
 
     private String getExpirationLine() {
+        if (warnGen.isEditingWarning() && warnGen.getEditingExpiresTimeMs() > 0L) {
+            ZonedDateTime endUtc = Instant.ofEpochMilli(warnGen.getEditingExpiresTimeMs()).atZone(ZoneOffset.UTC);
+            return "* Until " + endUtc.format(DateTimeFormatter.ofPattern("HHmm 'UTC'", Locale.ENGLISH)) + ".";
+        }
         int durationMinutes = warnGen.warningDurationMinutes * 2;
         return "* Until " + formatExpirationClock(durationMinutes) + ".";
     }
@@ -679,7 +695,9 @@ public class WarningTextGenerator {
         String timeStr = formatExpirationClock(0);
 
         String hazardDesc = switch (warnGen.selectedProduct) {
-            case 0 -> "a confirmed tornado";
+            case 0 -> isTornadoConfirmed()
+                    ? "a confirmed tornado"
+                    : "a severe thunderstorm capable of producing a tornado";
             case 1 -> "a severe thunderstorm";
             case 2 -> "a strong thunderstorm";
             case 3 -> "heavy rain producing flash flooding";
@@ -992,23 +1010,27 @@ public class WarningTextGenerator {
             ctas.add("Prepare immediately for damaging winds. Seek shelter inside a well-built structure. Stay away from windows.");
         }
 
-        if (warnGen.selectedCTAs == 4) {
+        if (warnGen.selectedCTAs.contains(4)) {
             ctas.add("This storm is producing large hail. SEEK SHELTER NOW inside a sturdy structure and stay away from windows!");
-        } else if (warnGen.selectedCTAs == 5) {
+        }
+        if (warnGen.selectedCTAs.contains(5)) {
             ctas.add("This is a DANGEROUS SITUATION. This storm is producing widespread wind damage. SEEK SHELTER NOW inside a sturdy structure and stay away from windows!");
-        } else if (warnGen.selectedCTAs == 8) {
+        }
+        if (warnGen.selectedCTAs.contains(8)) {
             ctas.add("This is a potentially deadly storm. Seek shelter in an interior room on the lowest floor of a well-built structure.");
         }
 
-        if (warnGen.selectedSpecialCTAs == 2) {
+        if (warnGen.selectedSpecialCTAs.contains(2)) {
             ctas.add("Thunderstorm lines can produce brief tornadoes and widespread significant wind damage.");
-        } else if (warnGen.selectedSpecialCTAs == 3) {
+        }
+        if (warnGen.selectedSpecialCTAs.contains(3)) {
             ctas.add("This thunderstorm is capable of producing all types of severe weather including large hail and destructive winds.");
         }
 
-        if (warnGen.selectedMiscCTAs == 2) {
+        if (warnGen.selectedMiscCTAs.contains(2)) {
             ctas.add("If on or near a lake...get away from the water and move indoors. Lightning can strike near the thunderstorm.");
-        } else if (warnGen.selectedMiscCTAs == 3) {
+        }
+        if (warnGen.selectedMiscCTAs.contains(3)) {
             ctas.add("Torrential rainfall is occurring with this storm...and may lead to flash flooding. Do not drive through flooded roadways.");
         }
 
@@ -1045,10 +1067,8 @@ public class WarningTextGenerator {
         sb.append(String.format("TIME...MOT...LOC %s %03dDEG %dBPM %d %d\n\n", utcTime, deg, blocksPerMin, sx, sz));
 
         if (warnGen.selectedProduct == 0) {
-            sb.append("TORNADO...CONFIRMED\n");
+            sb.append(isTornadoConfirmed() ? "TORNADO...CONFIRMED\n" : "TORNADO...RADAR INDICATED\n");
         } else if (warnGen.selectedProduct == 1) {
-            String threatSource = (warnGen.selectedBasis > 0) ? "OBSERVED" : "RADAR INDICATED";
-
             /** NWS IBW Damage Threat Tag:
              Considerable: 70-79 mph winds OR 1.75"-2.50" (golf ball to tennis ball) hail
              Destructive:  80+ mph winds OR 2.75"+ (baseball+) hail
@@ -1065,13 +1085,13 @@ public class WarningTextGenerator {
                 sb.append("TORNADO...POSSIBLE\n");
             }
 
-            String hailThreatSource = (warnGen.selectedHail > 0 && (warnGen.selectedBasis > 0 || warnGen.EitherObserved == 1))
+            String hailThreatSource = (warnGen.selectedHail > 0 && (warnGen.selectedBasis > 0 || warnGen.observedHail))
                     ? "OBSERVED" : "RADAR INDICATED";
             String hailInches = (warnGen.selectedHail > 0) ? getHailSizeInches(warnGen.selectedHail) : "0.00";
             sb.append("HAIL THREAT...").append(hailThreatSource).append("\n");
             sb.append("MAX HAIL SIZE...").append(hailInches).append(" IN\n");
 
-            String windThreatSource = (warnGen.selectedWind > 0 && (warnGen.selectedBasis > 0 || warnGen.EitherObserved == 2))
+            String windThreatSource = (warnGen.selectedWind > 0 && (warnGen.selectedBasis > 0 || warnGen.observedWind))
                     ? "OBSERVED" : "RADAR INDICATED";
             String windMph = (warnGen.selectedWind > 0) ? getWindSpeedMPH(warnGen.selectedWind) : "50";
             sb.append("WIND THREAT...").append(windThreatSource).append("\n");
@@ -1091,23 +1111,7 @@ public class WarningTextGenerator {
                 return watchCounties;
             }
         }
-
-        List<WorldCanvasData.County> result = new ArrayList<>();
-        int n = warnGen.getPolygonVertexCount();
-        double[] px = warnGen.getPolygonXs();
-        double[] pz = warnGen.getPolygonYs();
-
-        for (WorldCanvasData.County c : WorldMapTerrainCache.getJurisdictionalCounties()) {
-            if (c.vertices.size() < 3) continue;
-            if (n >= 3) {
-                if (polygonsIntersect(px, pz, n, c.vertices)) {
-                    result.add(c);
-                }
-            } else if (pointInVertexList(warnGen.getCurrentStormX(), warnGen.getCurrentStormZ(), c.vertices)) {
-                result.add(c);
-            }
-        }
-        return result;
+        return warnGen.getWarnedJurisdictionalCounties();
     }
 
     private List<WorldCanvasData.Town> findImpactedTowns() {

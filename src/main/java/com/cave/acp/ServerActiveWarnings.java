@@ -206,6 +206,43 @@ public final class ServerActiveWarnings {
         return w;
     }
 
+    public static synchronized ActiveWarning updateWarning(
+            String warningId,
+            String updatedBy,
+            Collection<String> allowedCountyIds,
+            int productType,
+            int subType,
+            String warningText,
+            double[] polyXs,
+            double[] polyZs
+    ) {
+        ensureLoaded();
+        cleanupExpired();
+        if (warningId == null) return null;
+        for (int i = 0; i < ACTIVE.size(); i++) {
+            ActiveWarning old = ACTIVE.get(i);
+            if (warningId.equals(old.id())) {
+                ActiveWarning updated = new ActiveWarning(
+                        old.id(),
+                        updatedBy != null ? updatedBy : old.issuedBy(),
+                        old.jurisName(),
+                        allowedCountyIds != null ? List.copyOf(allowedCountyIds) : old.allowedCountyIds(),
+                        productType,
+                        subType,
+                        warningText,
+                        polyXs.clone(),
+                        polyZs.clone(),
+                        System.currentTimeMillis(),
+                        old.expiresAtMs()
+                );
+                ACTIVE.set(i, updated);
+                save();
+                return updated;
+            }
+        }
+        return null;
+    }
+
     public static boolean isAutoWarnGenAllowedAt(MinecraftServer server, double x, double z) {
         Set<String> suppressedCounties = BroadcasterAwipsData.getSuppressedCountyIds(server);
         if (suppressedCounties.isEmpty()) {

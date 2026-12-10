@@ -316,6 +316,14 @@ public final class BroadcasterAwipsData {
         return suppressed;
     }
 
+    public static synchronized boolean isSpcAutoWatchSuppressed(MinecraftServer server) {
+        ensureLoaded();
+        BlockPos spcPos = findActiveSpcBroadcasterPos();
+        if (spcPos == null) return false;
+        BroadcasterConfig cfg = CONFIGS.get(spcPos);
+        return isBroadcasterAutoWarnSuppressed(server, cfg);
+    }
+
     public static synchronized boolean hasSpcRole(UUID playerUuid) {
         ensureLoaded();
         return playerUuid != null && SPC_ROLE_PLAYERS.contains(playerUuid);
@@ -586,13 +594,21 @@ public final class BroadcasterAwipsData {
         return getPlayerPermissionMode(broadcasterPos, playerUuid) == MODE_SPC;
     }
 
-    public static synchronized void bindPlayerTerminal(
+    public static synchronized boolean canPlayerBindBroadcaster(BlockPos broadcasterPos, UUID playerUuid) {
+        BroadcasterConfig cfg = getOrCreate(broadcasterPos);
+        return !cfg.spcMode || hasSpcRole(playerUuid);
+    }
+
+    public static synchronized boolean bindPlayerTerminal(
             BlockPos broadcasterPos,
             UUID playerUuid,
             String playerName,
             BlockPos laptopPos
     ) {
         BroadcasterConfig cfg = getOrCreate(broadcasterPos);
+        if (cfg.spcMode && !hasSpcRole(playerUuid)) {
+            return false;
+        }
         int activeMode = cfg.spcMode ? MODE_SPC : MODE_WARN;
         for (int i = 0; i < cfg.terminals.size(); i++) {
             BoundTerminal existing = cfg.terminals.get(i);
@@ -606,7 +622,7 @@ public final class BroadcasterAwipsData {
                         existing.receiveLiveRadar()
                 ));
                 save();
-                return;
+                return true;
             }
         }
         cfg.terminals.add(new BoundTerminal(
@@ -617,6 +633,7 @@ public final class BroadcasterAwipsData {
                 true
         ));
         save();
+        return true;
     }
 
     public static synchronized void markTerminalPickedUp(BlockPos broadcasterPos, BlockPos laptopPos) {

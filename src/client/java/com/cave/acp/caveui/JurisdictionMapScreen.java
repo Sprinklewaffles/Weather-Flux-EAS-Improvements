@@ -98,13 +98,14 @@ public class JurisdictionMapScreen extends Screen {
             List<String> savedIds = new ArrayList<>(this.selectedCountyIds);
             com.cave.acp.BroadcasterAwipsClientNetwork.applySync(
                     new com.cave.acp.network.BroadcasterAwipsNetwork.SyncBroadcasterAwipsPayload(
-                            this.broadcasterPos,
+                            broadcasterPos,
                             false,
-                            true,
-                            this.jurisName,
-                            savedIds,
-                            this.autoWarnGenMode,
-                            java.util.List.copyOf(com.cave.acp.BroadcasterAwipsClientNetwork.getSuppressedCountyIds()),
+                            false,
+                            jurisName,
+                            List.copyOf(selectedCountyIds),
+                            autoWarnGenMode,
+                            List.copyOf(com.cave.acp.BroadcasterAwipsClientNetwork.getSuppressedCountyIds()),
+                            com.cave.acp.BroadcasterAwipsClientNetwork.isSpcAutoWatchSuppressed(),
                             java.util.List.of()
                     )
             );

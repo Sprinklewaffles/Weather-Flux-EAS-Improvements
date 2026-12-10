@@ -24,6 +24,7 @@ public final class BroadcasterAwipsClientNetwork {
     private static List<String> boundCountyIds = List.of();
     private static int localPermissionMode = BroadcasterAwipsData.MODE_VIEW;
     private static Set<String> suppressedCountyIds = Set.of();
+    private static boolean spcAutoWatchSuppressed = false;
 
     public static void registerClient() {
         ClientPlayNetworking.registerGlobalReceiver(BroadcastIssuedWarningPayload.TYPE, (payload, context) -> {
@@ -89,6 +90,10 @@ public final class BroadcasterAwipsClientNetwork {
         return suppressedCountyIds;
     }
 
+    public static boolean isSpcAutoWatchSuppressed() {
+        return spcAutoWatchSuppressed;
+    }
+
     public static boolean isSpcMode() {
         return localPermissionMode == BroadcasterAwipsData.MODE_SPC;
     }
@@ -124,6 +129,7 @@ public final class BroadcasterAwipsClientNetwork {
         if (payload.suppressedCountyIds() != null) {
             suppressedCountyIds = Set.copyOf(new LinkedHashSet<>(payload.suppressedCountyIds()));
         }
+        spcAutoWatchSuppressed = payload.spcAutoWatchSuppressed();
 
         Minecraft mc = Minecraft.getInstance();
         boolean playerStillBound = false;

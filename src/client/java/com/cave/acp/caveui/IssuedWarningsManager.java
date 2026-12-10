@@ -24,8 +24,20 @@ public class IssuedWarningsManager {
         cleanupExpired();
         if (serverWarningId != null && !serverWarningId.isEmpty()) {
             String existingLocal = serverIdToLocalId.get(serverWarningId);
-            if (existingLocal != null && getWarningById(existingLocal) != null) {
-                return;
+            if (existingLocal != null) {
+                IssuedWarning existing = getWarningById(existingLocal);
+                if (existing != null) {
+                    existing.applyEditUpdate(
+                            warning.getWarningText(),
+                            warning.getPolygonXs(),
+                            warning.getPolygonYs(),
+                            warning.getIssuedBy(),
+                            warning.getProductType(),
+                            warning.getWfAlertCode(),
+                            warning.getExpiresTime()
+                    );
+                    return;
+                }
             }
             serverIdToLocalId.put(serverWarningId, warning.getWarningId());
         }

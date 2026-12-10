@@ -1,21 +1,6 @@
 /gamemode survival
 /gamemode creative
 /gamemode survival
-/give @s awipscaveplugin:awips_cave_laptop
-/give @s minecraft:netherite_pickaxe
-/give @s minecraft:netherite_axe
-/give @s netherite_s
-/give @s minecraft:netherite_shovel
-/gamemode creative
-/gamemode survival
-/gamemode creative
-/gamemode survival
-/gamemode creative
-/gamemode survival
-/gamemode creative
-/gamemode survival
-/gamemode creative
-/gamemode survival
 /eas-improvements counties
 /eas-improvements
 /eas-improvements counties
@@ -48,3 +33,18 @@
 /eas-improvements spc @a
 /eas-improvements spc @s
 /eas-improvements worldcanvas
+/eas-improvements spc @s
+/weatherflux supercell
+/weatherflux clear
+/time set day
+/weatherflux supercell
+/weatherflux clear
+/eas-improvements spc @s
+/weatherflux supercell
+/weatherflux risk HIGH HIGH NONE
+/time set day
+/weatherflux squall
+/time set day
+/eas-improvements spc @s
+/eas-improvements spc @s revoke
+/eas-improvements spc @s

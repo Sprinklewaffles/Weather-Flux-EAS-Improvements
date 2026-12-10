@@ -49,6 +49,7 @@ public abstract class RadarWarningsMixin {
             sig = 31 * sig + System.identityHashCode(w);
         }
         sig = 31 * sig + BroadcasterAwipsClientNetwork.getSuppressedCountyIds().hashCode();
+        sig = 31 * sig + (BroadcasterAwipsClientNetwork.isSpcAutoWatchSuppressed() ? 1 : 0);
         if (sig != acp$lastManualSignature) {
             acp$lastManualSignature = sig;
             lastCompute = Long.MIN_VALUE;
@@ -73,8 +74,15 @@ public abstract class RadarWarningsMixin {
         List<RadarWarnings.WarnPoly> combined = new ArrayList<>();
 
         Set<String> suppressedCounties = BroadcasterAwipsClientNetwork.getSuppressedCountyIds();
+        boolean spcWatchSuppressed = BroadcasterAwipsClientNetwork.isSpcAutoWatchSuppressed();
+
         if (base != null) {
             for (RadarWarnings.WarnPoly wp : base) {
+                if (wp == null) continue;
+                boolean isAutoWatch = (getWarnPolyColor(wp) == RadarWarnings.WATCH_COLOR);
+                if (isAutoWatch && spcWatchSuppressed) {
+                    continue;
+                }
                 if (!suppressedCounties.isEmpty() && isAutoPolyInSuppressedJurisdiction(wp, suppressedCounties)) {
                     continue;
                 }
@@ -140,29 +148,56 @@ public abstract class RadarWarningsMixin {
 
     @Unique
     private static boolean isAutoPolyInSuppressedJurisdiction(RadarWarnings.WarnPoly wp, Set<String> suppressedCounties) {
-        if (wp == null || wp.xs() == null || wp.zs() == null || wp.xs().length == 0) return false;
+        if (wp == null || wp.xs() == null || wp.zs() == null) return false;
+        int len = Math.min(wp.xs().length, wp.zs().length);
+        if (len == 0) return false;
+
+        List<double[]> validPts = new ArrayList<>(len);
         double sumX = 0.0;
         double sumZ = 0.0;
-        int count = 0;
-        for (int i = 0; i < Math.min(wp.xs().length, wp.zs().length); i++) {
+        for (int i = 0; i < len; i++) {
             double x = wp.xs()[i];
             double z = wp.zs()[i];
             if (Double.isNaN(x) || Double.isNaN(z)) continue;
+            validPts.add(new double[]{x, z});
             sumX += x;
             sumZ += z;
-            count++;
         }
-        if (count == 0) return false;
-        double cx = sumX / count;
-        double cz = sumZ / count;
+        if (validPts.isEmpty()) return false;
+        double cx = sumX / validPts.size();
+        double cz = sumZ / validPts.size();
 
         for (WorldCanvasData.County county : WorldMapTerrainCache.getClientCounties()) {
             if (!suppressedCounties.contains(county.id) || county.vertices.size() < 3) continue;
             if (pointInCountyVerts(cx, cz, county.vertices)) {
                 return true;
             }
+            for (double[] pt : validPts) {
+                if (pointInCountyVerts(pt[0], pt[1], county.vertices)) {
+                    return true;
+                }
+            }
+            for (WorldCanvasData.Vertex v : county.vertices) {
+                if (pointInWarnPoly(v.x(), v.z(), validPts)) {
+                    return true;
+                }
+            }
         }
         return false;
+    }
+
+    @Unique
+    private static boolean pointInWarnPoly(double px, double pz, List<double[]> poly) {
+        boolean inside = false;
+        int n = poly.size();
+        for (int i = 0, j = n - 1; i < n; j = i++) {
+            double xi = poly.get(i)[0], zi = poly.get(i)[1];
+            double xj = poly.get(j)[0], zj = poly.get(j)[1];
+            if (((zi > pz) != (zj > pz)) && (px < (xj - xi) * (pz - zi) / (zj - zi) + xi)) {
+                inside = !inside;
+            }
+        }
+        return inside;
     }
 
     @Unique
@@ -249,5 +284,23 @@ public abstract class RadarWarningsMixin {
                     color
             ));
         }
+    }
+
+    @Unique
+    private static int getWarnPolyColor(RadarWarnings.WarnPoly wp) {
+        try {
+            return (int) wp.getClass().getMethod("argb").invoke(wp);
+        } catch (Throwable ignored) {
+        }
+        try {
+            for (java.lang.reflect.Field f : wp.getClass().getDeclaredFields()) {
+                if (f.getType() == int.class) {
+                    f.setAccessible(true);
+                    return f.getInt(wp);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
     }
 }

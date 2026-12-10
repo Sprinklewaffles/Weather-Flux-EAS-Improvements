@@ -21,15 +21,13 @@ import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.material.MapColor;
 
-import java.util.Map;
-import java.util.LinkedHashMap;
-
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -346,6 +344,7 @@ public final class BroadcasterAwipsNetwork {
             List<String> selectedCountyIds,
             int autoWarnGenMode,
             List<String> suppressedCountyIds,
+            boolean spcAutoWatchSuppressed,
             List<BroadcasterAwipsData.BoundTerminal> terminals
     ) implements CustomPacketPayload {
         public static final Type<SyncBroadcasterAwipsPayload> TYPE =
@@ -368,6 +367,7 @@ public final class BroadcasterAwipsNetwork {
                             for (String id : suppressed) {
                                 buf.writeUtf(id);
                             }
+                            buf.writeBoolean(p.spcAutoWatchSuppressed);
                             buf.writeInt(p.terminals.size());
                             for (BroadcasterAwipsData.BoundTerminal t : p.terminals) {
                                 buf.writeUUID(t.playerUuid());
@@ -396,6 +396,7 @@ public final class BroadcasterAwipsNetwork {
                             for (int i = 0; i < supCount; i++) {
                                 suppressedIds.add(buf.readUtf());
                             }
+                            boolean spcWatchSuppressed = buf.readBoolean();
                             int count = buf.readInt();
                             List<BroadcasterAwipsData.BoundTerminal> list = new ArrayList<>(count);
                             for (int i = 0; i < count; i++) {
@@ -407,7 +408,7 @@ public final class BroadcasterAwipsNetwork {
                                 list.add(new BroadcasterAwipsData.BoundTerminal(uuid, name, laptopPos, permissionMode, radar));
                             }
                             return new SyncBroadcasterAwipsPayload(
-                                    pos, spcMode, canToggleSpc, jurisName, countyIds, autoWarnGenMode, suppressedIds, list
+                                    pos, spcMode, canToggleSpc, jurisName, countyIds, autoWarnGenMode, suppressedIds, spcWatchSuppressed, list
                             );
                         }
                 );
@@ -526,6 +527,67 @@ public final class BroadcasterAwipsNetwork {
         }
     }
 
+    public record EditWarningPayload(
+            BlockPos broadcasterPos,
+            String warningId,
+            int wfAlertCode,
+            int productType,
+            String warningText,
+            double[] polyXs,
+            double[] polyYs,
+            List<String> selectedCountyIds
+    ) implements CustomPacketPayload {
+        public static final Type<EditWarningPayload> TYPE =
+                new Type<>(AwipsCavePlugin.id("edit_warning"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, EditWarningPayload> CODEC =
+                StreamCodec.of(
+                        (buf, p) -> {
+                            buf.writeBlockPos(p.broadcasterPos);
+                            buf.writeUtf(p.warningId);
+                            buf.writeInt(p.wfAlertCode);
+                            buf.writeInt(p.productType);
+                            buf.writeUtf(p.warningText);
+                            int len = Math.min(p.polyXs.length, p.polyYs.length);
+                            buf.writeInt(len);
+                            for (int i = 0; i < len; i++) {
+                                buf.writeDouble(p.polyXs[i]);
+                                buf.writeDouble(p.polyYs[i]);
+                            }
+                            List<String> counties = p.selectedCountyIds != null ? p.selectedCountyIds : List.of();
+                            buf.writeInt(counties.size());
+                            for (String id : counties) {
+                                buf.writeUtf(id);
+                            }
+                        },
+                        buf -> {
+                            BlockPos pos = buf.readBlockPos();
+                            String id = buf.readUtf();
+                            int code = buf.readInt();
+                            int prod = buf.readInt();
+                            String text = buf.readUtf();
+                            int len = buf.readInt();
+                            double[] xs = new double[len];
+                            double[] ys = new double[len];
+                            for (int i = 0; i < len; i++) {
+                                xs[i] = buf.readDouble();
+                                ys[i] = buf.readDouble();
+                            }
+                            int countyCount = buf.readInt();
+                            List<String> counties = new ArrayList<>(countyCount);
+                            for (int i = 0; i < countyCount; i++) {
+                                counties.add(buf.readUtf());
+                            }
+                            return new EditWarningPayload(pos, id, code, prod, text, xs, ys, counties);
+                        }
+                );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     public record BroadcastIssuedWarningPayload(
             String warningId,
             String issuedBy,
@@ -588,6 +650,7 @@ public final class BroadcasterAwipsNetwork {
     public static void sendSyncToPlayer(ServerPlayer player, BlockPos pos) {
         MinecraftServer server = player.level().getServer();
         List<String> suppressedCounties = List.copyOf(BroadcasterAwipsData.getSuppressedCountyIds(server));
+        boolean spcWatchSuppressed = BroadcasterAwipsData.isSpcAutoWatchSuppressed(server);
 
         ServerPlayNetworking.send(player, new SyncWorldCanvasPayload(
                 WorldCanvasData.getCountiesSnapshot(),
@@ -605,6 +668,7 @@ public final class BroadcasterAwipsNetwork {
                     List.copyOf(cfg.selectedCountyIds),
                     cfg.autoWarnGenMode,
                     suppressedCounties,
+                    spcWatchSuppressed,
                     List.copyOf(cfg.terminals)
             ));
         } else {
@@ -616,6 +680,7 @@ public final class BroadcasterAwipsNetwork {
                     List.of(),
                     BroadcasterAwipsData.AUTO_WARN_ON,
                     suppressedCounties,
+                    spcWatchSuppressed,
                     List.of()
             ));
         }
@@ -730,29 +795,74 @@ public final class BroadcasterAwipsNetwork {
         }
         if (subject.size() < 3) return null;
 
+        java.awt.geom.Path2D.Double subjPath = new java.awt.geom.Path2D.Double(java.awt.geom.Path2D.WIND_NON_ZERO);
+        subjPath.moveTo(subject.get(0)[0], subject.get(0)[1]);
+        for (int i = 1; i < subject.size(); i++) {
+            subjPath.lineTo(subject.get(i)[0], subject.get(i)[1]);
+        }
+        subjPath.closePath();
+        java.awt.geom.Area subjectArea = new java.awt.geom.Area(subjPath);
+        if (subjectArea.isEmpty()) return null;
+
         Set<String> allowed = new HashSet<>(allowedCountyIds);
-        List<Double> outX = new ArrayList<>();
-        List<Double> outZ = new ArrayList<>();
+        java.awt.geom.Area unionedJurisdiction = new java.awt.geom.Area();
 
         for (WorldCanvasData.County county : WorldCanvasData.getCountiesSnapshot()) {
             if (!allowed.contains(county.id) || county.vertices.size() < 3) continue;
 
-            List<double[]> clipPoly = new ArrayList<>(county.vertices.size());
-            for (WorldCanvasData.Vertex v : county.vertices) {
-                clipPoly.add(new double[]{v.x(), v.z()});
+            java.awt.geom.Path2D.Double countyPath = new java.awt.geom.Path2D.Double(java.awt.geom.Path2D.WIND_NON_ZERO);
+            countyPath.moveTo(county.vertices.get(0).x(), county.vertices.get(0).z());
+            for (int i = 1; i < county.vertices.size(); i++) {
+                countyPath.lineTo(county.vertices.get(i).x(), county.vertices.get(i).z());
             }
+            countyPath.closePath();
 
-            List<double[]> clipped = sutherlandHodgmanClip(subject, clipPoly);
-            if (clipped.size() >= 3) {
-                if (!outX.isEmpty()) {
-                    outX.add(Double.NaN);
-                    outZ.add(Double.NaN);
-                }
-                for (double[] pt : clipped) {
-                    outX.add(pt[0]);
-                    outZ.add(pt[1]);
-                }
+            java.awt.geom.Area countyArea = new java.awt.geom.Area(countyPath);
+            countyArea.intersect(subjectArea);
+            if (!countyArea.isEmpty()) {
+                unionedJurisdiction.add(countyArea);
             }
+        }
+
+        if (unionedJurisdiction.isEmpty()) return null;
+
+        List<Double> outX = new ArrayList<>();
+        List<Double> outZ = new ArrayList<>();
+        List<double[]> currentRing = new ArrayList<>();
+        double[] coords = new double[6];
+        java.awt.geom.PathIterator it = unionedJurisdiction.getPathIterator(null, 0.25);
+
+        while (!it.isDone()) {
+            int seg = it.currentSegment(coords);
+            if (seg == java.awt.geom.PathIterator.SEG_MOVETO) {
+                currentRing = new ArrayList<>();
+                currentRing.add(new double[]{coords[0], coords[1]});
+            } else if (seg == java.awt.geom.PathIterator.SEG_LINETO) {
+                double[] last = currentRing.get(currentRing.size() - 1);
+                if (Math.hypot(coords[0] - last[0], coords[1] - last[1]) > 1e-4) {
+                    currentRing.add(new double[]{coords[0], coords[1]});
+                }
+            } else if (seg == java.awt.geom.PathIterator.SEG_CLOSE) {
+                if (currentRing.size() > 1) {
+                    double[] first = currentRing.get(0);
+                    double[] last = currentRing.get(currentRing.size() - 1);
+                    if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-4) {
+                        currentRing.remove(currentRing.size() - 1);
+                    }
+                }
+                if (currentRing.size() >= 3) {
+                    if (!outX.isEmpty()) {
+                        outX.add(Double.NaN);
+                        outZ.add(Double.NaN);
+                    }
+                    for (double[] pt : currentRing) {
+                        outX.add(pt[0]);
+                        outZ.add(pt[1]);
+                    }
+                }
+                currentRing = new ArrayList<>();
+            }
+            it.next();
         }
 
         if (outX.isEmpty()) return null;
@@ -764,62 +874,6 @@ public final class BroadcasterAwipsNetwork {
             finalZs[i] = outZ.get(i);
         }
         return new double[][]{finalXs, finalZs};
-    }
-
-    private static List<double[]> sutherlandHodgmanClip(List<double[]> subject, List<double[]> clipPoly) {
-        double signedArea = 0.0;
-        for (int i = 0; i < clipPoly.size(); i++) {
-            double[] a = clipPoly.get(i);
-            double[] b = clipPoly.get((i + 1) % clipPoly.size());
-            signedArea += (a[0] * b[1] - b[0] * a[1]);
-        }
-        double sign = signedArea >= 0.0 ? 1.0 : -1.0;
-
-        List<double[]> output = new ArrayList<>(subject);
-        for (int i = 0; i < clipPoly.size(); i++) {
-            if (output.isEmpty()) break;
-            double[] edgeStart = clipPoly.get(i);
-            double[] edgeEnd = clipPoly.get((i + 1) % clipPoly.size());
-
-            List<double[]> input = output;
-            output = new ArrayList<>();
-
-            double[] prev = input.get(input.size() - 1);
-            boolean prevInside = isInsideClipEdge(prev, edgeStart, edgeEnd, sign);
-
-            for (double[] curr : input) {
-                boolean currInside = isInsideClipEdge(curr, edgeStart, edgeEnd, sign);
-                if (currInside) {
-                    if (!prevInside) {
-                        output.add(lineIntersection(prev, curr, edgeStart, edgeEnd));
-                    }
-                    output.add(curr);
-                } else if (prevInside) {
-                    output.add(lineIntersection(prev, curr, edgeStart, edgeEnd));
-                }
-                prev = curr;
-                prevInside = currInside;
-            }
-        }
-        return output;
-    }
-
-    private static boolean isInsideClipEdge(double[] p, double[] a, double[] b, double sign) {
-        double cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-        return cross * sign >= -1e-7;
-    }
-
-    private static double[] lineIntersection(double[] p1, double[] p2, double[] a, double[] b) {
-        double dx1 = p2[0] - p1[0];
-        double dz1 = p2[1] - p1[1];
-        double dx2 = b[0] - a[0];
-        double dz2 = b[1] - a[1];
-        double denom = dx1 * dz2 - dz1 * dx2;
-        if (Math.abs(denom) < 1e-9) {
-            return new double[]{p2[0], p2[1]};
-        }
-        double t = ((a[0] - p1[0]) * dz2 - (a[1] - p1[1]) * dx2) / denom;
-        return new double[]{p1[0] + t * dx1, p1[1] + t * dz1};
     }
 
     private static List<String> extractBriefWarningLines(String fullText) {
@@ -857,6 +911,40 @@ public final class BroadcasterAwipsNetwork {
             }
         }
         return out;
+    }
+
+    private static String buildChatHeadline(int productType, int wfAlertCode, String warningText, boolean isUpdate) {
+        String upperWarningText = warningText != null ? warningText.toUpperCase(Locale.ROOT) : "";
+        String suffix = isUpdate ? " UPDATE" : "";
+        return switch (productType) {
+            case 0 -> switch (wfAlertCode) {
+                case 3 -> "§4§lTORNADO EMERGENCY" + suffix;
+                case 2 -> "§c§lPDS TORNADO WARNING" + suffix;
+                case 0 -> "§c§lTORNADO WARNING (LANDSPOUT)" + suffix;
+                default -> "§c§lTORNADO WARNING" + suffix;
+            };
+            case 1 -> {
+                if (upperWarningText.contains("THUNDERSTORM DAMAGE THREAT...DESTRUCTIVE")
+                        || upperWarningText.contains("* DESTRUCTIVE SEVERE THUNDERSTORM WARNING")) {
+                    yield "§c§lDESTRUCTIVE SEVERE THUNDERSTORM WARNING" + suffix;
+                } else if (upperWarningText.contains("THUNDERSTORM DAMAGE THREAT...CONSIDERABLE")
+                        || upperWarningText.contains("* CONSIDERABLE SEVERE THUNDERSTORM WARNING")) {
+                    yield "§6§lCONSIDERABLE SEVERE THUNDERSTORM WARNING" + suffix;
+                } else {
+                    yield "§6§lSEVERE THUNDERSTORM WARNING" + suffix;
+                }
+            }
+            case 2 -> "§e§lSPECIAL WEATHER STATEMENT" + suffix;
+            case 3 -> "§2§lFLASH FLOOD WARNING" + suffix;
+            case 10 -> wfAlertCode == 2
+                    ? "§d§lPDS TORNADO WATCH" + suffix
+                    : "§c§lTORNADO WATCH" + suffix;
+            case 11 -> wfAlertCode == 2
+                    ? "§6§lPDS SEVERE THUNDERSTORM WATCH" + suffix
+                    : "§e§lSEVERE THUNDERSTORM WATCH" + suffix;
+            case 12 -> "§a§lFLASH FLOOD WATCH" + suffix;
+            default -> "§b§lNWS WEATHER BULLETIN" + suffix;
+        };
     }
 
     public record CancelWarningPayload(
@@ -909,6 +997,7 @@ public final class BroadcasterAwipsNetwork {
         PayloadTypeRegistry.playC2S().register(RequestChunkBiomesPayload.TYPE, RequestChunkBiomesPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SaveWorldCanvasPayload.TYPE, SaveWorldCanvasPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(IssueWarningPayload.TYPE, IssueWarningPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(EditWarningPayload.TYPE, EditWarningPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(CancelWarningPayload.TYPE, CancelWarningPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SaveConfigPayload.TYPE, SaveConfigPayload.CODEC);
 
@@ -957,6 +1046,17 @@ public final class BroadcasterAwipsNetwork {
         ServerPlayNetworking.registerGlobalReceiver(BroadcasterAwipsActionPayload.TYPE, (payload, context) -> {
             context.server().execute(() -> {
                 ServerPlayer player = context.player();
+                BroadcasterAwipsData.BroadcasterConfig cfg = BroadcasterAwipsData.getOrCreate(payload.pos());
+                boolean hasSpcRole = BroadcasterAwipsData.hasSpcRole(player.getUUID());
+
+                if ((cfg.spcMode || payload.actionType() == 3) && !hasSpcRole) {
+                    player.sendSystemMessage(Component.literal(
+                            "§c[AWIPS] You do not have the SPC role required to modify or toggle an SPC broadcaster."
+                    ));
+                    sendSyncToPlayer(player, payload.pos());
+                    return;
+                }
+
                 if (payload.actionType() == 0) {
                     BroadcasterAwipsData.updateJurisSettings(
                             player.level(),
@@ -970,13 +1070,6 @@ public final class BroadcasterAwipsNetwork {
                 } else if (payload.actionType() == 2) {
                     BroadcasterAwipsData.unbindTerminal(player.level(), payload.pos(), payload.terminalIndex());
                 } else if (payload.actionType() == 3) {
-                    if (!BroadcasterAwipsData.hasSpcRole(player.getUUID())) {
-                        player.sendSystemMessage(Component.literal(
-                                "§c[AWIPS] You do not have the SPC role required to change broadcaster mode."
-                        ));
-                        sendSyncToPlayer(player, payload.pos());
-                        return;
-                    }
                     BroadcasterAwipsData.SpcToggleResult result =
                             BroadcasterAwipsData.toggleBroadcasterSpcMode(player.level(), payload.pos());
                     if (result == BroadcasterAwipsData.SpcToggleResult.FAILED_ALREADY_EXISTS) {
@@ -1145,40 +1238,7 @@ public final class BroadcasterAwipsNetwork {
                         finalPolyYs
                 );
 
-                String upperWarningText = payload.warningText() != null
-                        ? payload.warningText().toUpperCase(Locale.ROOT)
-                        : "";
-
-                String title = switch (payload.productType()) {
-                    case 0 -> switch (payload.wfAlertCode()) {
-                        case 3 -> "§4§lTORNADO EMERGENCY";
-                        case 2 -> "§c§lPDS TORNADO WARNING";
-                        case 0 -> "§c§lTORNADO WARNING (LANDSPOUT)";
-                        default -> "§c§lTORNADO WARNING";
-                    };
-                    case 1 -> {
-                        if (upperWarningText.contains("THUNDERSTORM DAMAGE THREAT...DESTRUCTIVE")
-                                || upperWarningText.contains("* DESTRUCTIVE SEVERE THUNDERSTORM WARNING")) {
-                            yield "§c§lDESTRUCTIVE SEVERE THUNDERSTORM WARNING";
-                        } else if (upperWarningText.contains("THUNDERSTORM DAMAGE THREAT...CONSIDERABLE")
-                                || upperWarningText.contains("* CONSIDERABLE SEVERE THUNDERSTORM WARNING")) {
-                            yield "§6§lCONSIDERABLE SEVERE THUNDERSTORM WARNING";
-                        } else {
-                            yield "§6§lSEVERE THUNDERSTORM WARNING";
-                        }
-                    }
-                    case 2 -> "§e§lSPECIAL WEATHER STATEMENT";
-                    case 3 -> "§2§lFLASH FLOOD WARNING";
-                    case 10 -> payload.wfAlertCode() == 2
-                            ? "§d§lPDS TORNADO WATCH"
-                            : "§c§lTORNADO WATCH";
-                    case 11 -> payload.wfAlertCode() == 2
-                            ? "§6§lPDS SEVERE THUNDERSTORM WATCH"
-                            : "§e§lSEVERE THUNDERSTORM WATCH";
-                    case 12 -> "§a§lFLASH FLOOD WATCH";
-                    default -> "§b§lNWS WEATHER BULLETIN";
-                };
-
+                String title = buildChatHeadline(payload.productType(), payload.wfAlertCode(), payload.warningText(), false);
                 List<String> keyLines = extractBriefWarningLines(payload.warningText());
 
                 for (ServerPlayer online : context.server().getPlayerList().getPlayers()) {
@@ -1188,6 +1248,141 @@ public final class BroadcasterAwipsNetwork {
                         online.sendSystemMessage(Component.literal("§8§m----------------------------------------"));
                         online.sendSystemMessage(Component.literal(
                                 title + " §7(" + officeLabel + " • " + payload.durationMinutes() + " min)"
+                        ));
+                        for (String line : keyLines) {
+                            online.sendSystemMessage(Component.literal("§f" + line));
+                        }
+                        online.sendSystemMessage(Component.literal("§8§m----------------------------------------"));
+                    }
+                }
+            });
+        });
+
+        ServerPlayNetworking.registerGlobalReceiver(EditWarningPayload.TYPE, (payload, context) -> {
+            context.server().execute(() -> {
+                ServerPlayer sender = context.player();
+                BlockPos targetPos = payload.broadcasterPos();
+                if (targetPos == null || targetPos.equals(BlockPos.ZERO)) {
+                    targetPos = BroadcasterAwipsData.findBoundBroadcasterForPlayer(sender.getUUID());
+                }
+                if (targetPos == null || targetPos.equals(BlockPos.ZERO)) {
+                    sender.sendSystemMessage(Component.literal(
+                            "§c[AWIPS] Your CAVE terminal is not bound to an EAS Broadcaster."
+                    ));
+                    return;
+                }
+
+                ServerActiveWarnings.ActiveWarning existing = ServerActiveWarnings.getWarningById(payload.warningId());
+                if (existing == null) {
+                    sender.sendSystemMessage(Component.literal(
+                            "§c[AWIPS] That warning has already expired or been cancelled."
+                    ));
+                    return;
+                }
+
+                BroadcasterAwipsData.BroadcasterConfig cfg = BroadcasterAwipsData.getOrCreate(targetPos);
+                int mode = BroadcasterAwipsData.getPlayerPermissionMode(targetPos, sender.getUUID());
+                boolean isWatchProduct = payload.productType() >= 10;
+
+                if (mode == BroadcasterAwipsData.MODE_VIEW
+                        || (mode == BroadcasterAwipsData.MODE_WARN && isWatchProduct)
+                        || (mode == BroadcasterAwipsData.MODE_SPC && !isWatchProduct)) {
+                    sender.sendSystemMessage(Component.literal(
+                            "§c[AWIPS] You do not have permission to edit this product."
+                    ));
+                    return;
+                }
+
+                Collection<String> allowedCounties;
+                double[] finalPolyXs = payload.polyXs();
+                double[] finalPolyYs = payload.polyYs();
+
+                if (cfg.spcMode) {
+                    List<WorldCanvasData.County> allCounties = WorldCanvasData.getCountiesSnapshot();
+                    Set<String> validIds = new HashSet<>();
+                    for (WorldCanvasData.County c : allCounties) {
+                        validIds.add(c.id);
+                    }
+                    List<String> chosenIds = new ArrayList<>();
+                    if (payload.selectedCountyIds() != null) {
+                        for (String id : payload.selectedCountyIds()) {
+                            if (validIds.contains(id) && !chosenIds.contains(id)) {
+                                chosenIds.add(id);
+                            }
+                        }
+                    }
+                    if (chosenIds.isEmpty()) {
+                        sender.sendSystemMessage(Component.literal(
+                                "§c[AWIPS] Please select at least one county for the SPC Watch."
+                        ));
+                        return;
+                    }
+                    allowedCounties = chosenIds;
+                } else {
+                    if (cfg.selectedCountyIds == null || cfg.selectedCountyIds.isEmpty()) {
+                        sender.sendSystemMessage(Component.literal(
+                                "§c[AWIPS] This EAS Broadcaster has no counties assigned in its jurisdiction."
+                        ));
+                        return;
+                    }
+                    if (!polygonOverlapsJurisdiction(payload.polyXs(), payload.polyYs(), cfg.selectedCountyIds)) {
+                        sender.sendSystemMessage(Component.literal(
+                                "§c[AWIPS] Updated polygon is completely outside " + cfg.jurisName + "'s jurisdiction."
+                        ));
+                        return;
+                    }
+                    double[][] clippedPoly = clipPolygonToJurisdiction(payload.polyXs(), payload.polyYs(), cfg.selectedCountyIds);
+                    if (clippedPoly == null || clippedPoly[0].length < 3) {
+                        sender.sendSystemMessage(Component.literal(
+                                "§c[AWIPS] Updated polygon is completely outside " + cfg.jurisName + "'s jurisdiction."
+                        ));
+                        return;
+                    }
+                    finalPolyXs = clippedPoly[0];
+                    finalPolyYs = clippedPoly[1];
+                    allowedCounties = cfg.selectedCountyIds;
+                }
+
+                ServerActiveWarnings.ActiveWarning updated = ServerActiveWarnings.updateWarning(
+                        existing.id(),
+                        sender.getGameProfile().name(),
+                        allowedCounties,
+                        payload.productType(),
+                        payload.wfAlertCode(),
+                        payload.warningText(),
+                        finalPolyXs,
+                        finalPolyYs
+                );
+                if (updated == null) return;
+
+                ServerActiveWarnings.triggerRadiosImmediately(sender.level(), updated);
+
+                long remMs = Math.max(60_000L, updated.expiresAtMs() - System.currentTimeMillis());
+                int remMins = (int) Math.max(1L, Math.ceil(remMs / 60_000.0));
+
+                BroadcastIssuedWarningPayload broadcast = new BroadcastIssuedWarningPayload(
+                        updated.id(),
+                        sender.getGameProfile().name(),
+                        updated.jurisName(),
+                        updated.subType(),
+                        updated.productType(),
+                        updated.expiresAtMs(),
+                        remMins,
+                        updated.warningText(),
+                        finalPolyXs,
+                        finalPolyYs
+                );
+
+                String title = buildChatHeadline(updated.productType(), updated.subType(), updated.warningText(), true);
+                List<String> keyLines = extractBriefWarningLines(updated.warningText());
+
+                for (ServerPlayer online : context.server().getPlayerList().getPlayers()) {
+                    ServerPlayNetworking.send(online, broadcast);
+
+                    if (ServerActiveWarnings.isCoveredByWarning(online.getX(), online.getZ(), updated)) {
+                        online.sendSystemMessage(Component.literal("§8§m----------------------------------------"));
+                        online.sendSystemMessage(Component.literal(
+                                title + " §7(" + updated.jurisName() + " • " + remMins + " min left)"
                         ));
                         for (String line : keyLines) {
                             online.sendSystemMessage(Component.literal("§f" + line));

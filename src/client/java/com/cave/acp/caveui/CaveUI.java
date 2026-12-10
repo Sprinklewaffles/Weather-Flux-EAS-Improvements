@@ -220,10 +220,11 @@ public class CaveUI extends Screen {
             return;
         }
 
-        boolean showCancel = canCancelWarning(this.contextWarning);
-        int menuW = 108;
+        boolean canModify = canCancelWarning(this.contextWarning);
+        int menuW = 112;
         int rowH = 16;
-        int menuH = (showCancel ? 2 : 1) * rowH + 4;
+        int rowCount = canModify ? 3 : 1;
+        int menuH = rowCount * rowH + 4;
         int x = Math.min(this.contextMenuX, this.width - menuW - 4);
         int y = Math.min(this.contextMenuY, this.height - menuH - 4);
 
@@ -238,14 +239,24 @@ public class CaveUI extends Screen {
         }
         g.drawString(this.font, "Text", x + 6, y0 + 4, 0xFF000000, false);
 
-        if (showCancel) {
-            int y1 = y0 + rowH;
-            g.fill(x + 3, y1, x + menuW - 3, y1 + 1, 0xFFCCCCCC);
-            boolean hovCancel = mouseX >= x && mouseX < x + menuW && mouseY >= y1 && mouseY < y1 + rowH;
-            if (hovCancel) {
-                g.fill(x + 1, y1 + 1, x + menuW - 1, y1 + rowH, 0xFFF8D7DA);
+        if (canModify) {
+            int yEdit = y0 + rowH;
+            g.fill(x + 3, yEdit, x + menuW - 3, yEdit + 1, 0xFFCCCCCC);
+            boolean hovEdit = mouseX >= x && mouseX < x + menuW && mouseY >= yEdit && mouseY < yEdit + rowH;
+            if (hovEdit) {
+                g.fill(x + 1, yEdit + 1, x + menuW - 1, yEdit + rowH, HOVER_BLUE);
             }
-            g.drawString(this.font, "Cancel Warning", x + 6, y1 + 4, 0xFF991B1B, false);
+            String editLabel = this.contextWarning.isWatch() ? "Edit Watch" : "Edit Warning";
+            g.drawString(this.font, editLabel, x + 6, yEdit + 4, 0xFF0F172A, false);
+
+            int yCancel = yEdit + rowH;
+            g.fill(x + 3, yCancel, x + menuW - 3, yCancel + 1, 0xFFCCCCCC);
+            boolean hovCancel = mouseX >= x && mouseX < x + menuW && mouseY >= yCancel && mouseY < yCancel + rowH;
+            if (hovCancel) {
+                g.fill(x + 1, yCancel + 1, x + menuW - 1, yCancel + rowH, 0xFFF8D7DA);
+            }
+            String cancelLabel = this.contextWarning.isWatch() ? "Cancel Watch" : "Cancel Warning";
+            g.drawString(this.font, cancelLabel, x + 6, yCancel + 4, 0xFF991B1B, false);
         }
     }
 
@@ -726,10 +737,11 @@ public class CaveUI extends Screen {
         }
 
         if (this.contextWarning != null) {
-            boolean showCancel = canCancelWarning(this.contextWarning);
-            int menuW = 108;
+            boolean canModify = canCancelWarning(this.contextWarning);
+            int menuW = 112;
             int rowH = 16;
-            int menuH = (showCancel ? 2 : 1) * rowH + 4;
+            int rowCount = canModify ? 3 : 1;
+            int menuH = rowCount * rowH + 4;
             int x = Math.min(this.contextMenuX, this.width - menuW - 4);
             int y = Math.min(this.contextMenuY, this.height - menuH - 4);
 
@@ -740,7 +752,15 @@ public class CaveUI extends Screen {
                     this.textScrollOffset = 0;
                     this.contextWarning = null;
                     return true;
-                } else if (showCancel) {
+                } else if (canModify && mouseY < y0 + rowH * 2) {
+                    String serverId = IssuedWarningsManager.getInstance()
+                            .getServerIdForLocalWarning(this.contextWarning.getWarningId());
+                    if (serverId != null && !serverId.isEmpty()) {
+                        this.warnGen.beginEditingWarning(this.contextWarning, serverId);
+                    }
+                    this.contextWarning = null;
+                    return true;
+                } else if (canModify) {
                     String serverId = IssuedWarningsManager.getInstance()
                             .getServerIdForLocalWarning(this.contextWarning.getWarningId());
                     if (serverId != null && !serverId.isEmpty()) {

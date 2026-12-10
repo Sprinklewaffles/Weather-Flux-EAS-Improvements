@@ -3,13 +3,16 @@
   "minVersion": "0.8",
   "package": "com.cave.acp.mixin",
   "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "EasBroadcasterBlockEntityMixin"
+  ],
   "client": [
-    "MinecraftClientInitMixin",
-    "GuiGraphicsHideLabelMixin",
     "EasRadioBlockEntityMixin",
+    "GuiGraphicsHideLabelMixin",
     "ItemEntityMixin",
-    "SirenBlockEntityMixin",
-    "RadarWarningsMixin"
+    "MinecraftClientInitMixin",
+    "RadarWarningsMixin",
+    "SirenBlockEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1
