@@ -214,14 +214,18 @@ public class WarnGen {
         double[] xs = w.getPolygonXs();
         double[] ys = w.getPolygonYs();
         if (!isSpcWatchMode() && xs != null && ys != null) {
-            int count = 0;
-            for (int i = 0; i < Math.min(xs.length, ys.length) && count < MAX_POLY_VERTS; i++) {
+            List<double[]> rawPts = new ArrayList<>();
+            for (int i = 0; i < Math.min(xs.length, ys.length); i++) {
                 if (Double.isNaN(xs[i]) || Double.isNaN(ys[i])) break;
-                polyXs[count] = xs[i];
-                polyYs[count] = ys[i];
-                count++;
+                rawPts.add(new double[]{xs[i], ys[i]});
             }
-            if (count >= 3) {
+            if (rawPts.size() >= 3) {
+                List<double[]> cleaned = simplifyPolygonVertices(rawPts, Math.min(16, MAX_POLY_VERTS));
+                int count = Math.min(cleaned.size(), MAX_POLY_VERTS);
+                for (int i = 0; i < count; i++) {
+                    polyXs[i] = cleaned.get(i)[0];
+                    polyYs[i] = cleaned.get(i)[1];
+                }
                 polyVertexCount = count;
                 polyCreated = true;
                 selectedEditMode = 0;
@@ -373,6 +377,10 @@ public class WarnGen {
 
     public double[][] buildEffectivePolygon() {
         if (polyCreated && polyVertexCount >= 3) {
+            List<WorldCanvasData.County> cwaCounties = WorldMapTerrainCache.getJurisdictionalCounties();
+            if (!cwaCounties.isEmpty()) {
+                return computeWarnedAreaPolygon();
+            }
             return new double[][]{
                     Arrays.copyOf(polyXs, polyVertexCount),
                     Arrays.copyOf(polyYs, polyVertexCount)
@@ -1540,12 +1548,22 @@ public class WarnGen {
             return false;
         }
         if (button == 0 && polyCreated && selectedEditMode != 1) {
-            double hitRadius = VERTEX_HIT_RADIUS / radarZoom;
+            double clickSx = worldToScreenX(worldX);
+            double clickSy = worldToScreenY(worldY);
+            int closestIdx = -1;
+            double closestDist = 10.0;
             for (int i = 0; i < polyVertexCount; i++) {
-                if (Math.abs(worldX - polyXs[i]) <= hitRadius && Math.abs(worldY - polyYs[i]) <= hitRadius) {
-                    draggingVertex = i;
-                    return true;
+                double sx = worldToScreenX(polyXs[i]);
+                double sy = worldToScreenY(polyYs[i]);
+                double dist = Math.hypot(clickSx - sx, clickSy - sy);
+                if (dist <= closestDist) {
+                    closestDist = dist;
+                    closestIdx = i;
                 }
+            }
+            if (closestIdx >= 0) {
+                draggingVertex = closestIdx;
+                return true;
             }
         }
 
@@ -1579,7 +1597,7 @@ public class WarnGen {
                     int[] pos = entry.getValue();
                     int cbX = pos[0], cbY = pos[1], cbW = pos[2], cbH = pos[3];
 
-                    boolean isFooterBtn = id.equals("create_text") || id.equals("close_panel");
+                    boolean isFooterBtn = id.equals("create_text") || id.equals("cancel_edit") || id.equals("close_panel");
                     if (!isFooterBtn && (ly < contentTop || ly >= contentBottom)) {
                         continue;
                     }
@@ -2060,202 +2078,421 @@ public class WarnGen {
         }
     }
 
-    private void redrawFromWarnedArea() {
+    private double[][] computeWarnedAreaPolygon() {
         List<WorldCanvasData.County> cwaCounties = WorldMapTerrainCache.getJurisdictionalCounties();
-        if (!polyCreated || polyVertexCount < 3 || cwaCounties.isEmpty()) return;
+        if (!polyCreated || polyVertexCount < 3 || cwaCounties.isEmpty()) return null;
 
-        double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
-        double minZ = Double.POSITIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
+        List<double[]> basePoly = new ArrayList<>(polyVertexCount);
         for (int i = 0; i < polyVertexCount; i++) {
-            if (polyXs[i] < minX) minX = polyXs[i];
-            if (polyXs[i] > maxX) maxX = polyXs[i];
-            if (polyYs[i] < minZ) minZ = polyYs[i];
-            if (polyYs[i] > maxZ) maxZ = polyYs[i];
+            basePoly.add(new double[]{polyXs[i], polyYs[i]});
         }
+        basePoly = cleanPolygonRing(basePoly);
+        if (basePoly.size() < 3) return null;
 
-        int countyCount = cwaCounties.size();
-        double[] cMinX = new double[countyCount];
-        double[] cMaxX = new double[countyCount];
-        double[] cMinZ = new double[countyCount];
-        double[] cMaxZ = new double[countyCount];
-        for (int c = 0; c < countyCount; c++) {
-            WorldCanvasData.County county = cwaCounties.get(c);
-            List<WorldCanvasData.Vertex> verts = county.vertices;
-            double x0 = Double.POSITIVE_INFINITY, x1 = Double.NEGATIVE_INFINITY;
-            double z0 = Double.POSITIVE_INFINITY, z1 = Double.NEGATIVE_INFINITY;
-            for (WorldCanvasData.Vertex v : verts) {
-                if (v.x() < x0) x0 = v.x();
-                if (v.x() > x1) x1 = v.x();
-                if (v.z() < z0) z0 = v.z();
-                if (v.z() > z1) z1 = v.z();
+        List<List<double[]>> rawPieces = new ArrayList<>();
+        for (WorldCanvasData.County county : cwaCounties) {
+            if (county.vertices.size() < 3) continue;
+            CountyHatchOverride ov = getCountyHatchOverride(county.id);
+            if (ov == CountyHatchOverride.EXCLUDED) {
+                continue;
             }
-            cMinX[c] = x0;
-            cMaxX[c] = x1;
-            cMinZ[c] = z0;
-            cMaxZ[c] = z1;
 
-            if (getCountyHatchOverride(county.id) == CountyHatchOverride.FORCE_FULL) {
-                minX = Math.min(minX, x0);
-                maxX = Math.max(maxX, x1);
-                minZ = Math.min(minZ, z0);
-                maxZ = Math.max(maxZ, z1);
+            List<double[]> countyRing = new ArrayList<>(county.vertices.size());
+            for (WorldCanvasData.Vertex v : county.vertices) {
+                countyRing.add(new double[]{v.x(), v.z()});
             }
-        }
+            countyRing = cleanPolygonRing(countyRing);
+            if (countyRing.size() < 3) continue;
 
-        int gridRes = 96;
-        double pad = Math.max(maxX - minX, maxZ - minZ) * 0.05 + 8.0;
-        minX -= pad; maxX += pad;
-        minZ -= pad; maxZ += pad;
-        double stepX = (maxX - minX) / gridRes;
-        double stepZ = (maxZ - minZ) / gridRes;
-
-        boolean[][] inside = new boolean[gridRes + 1][gridRes + 1];
-        boolean anyInside = false;
-        for (int gz = 0; gz <= gridRes; gz++) {
-            double wz = minZ + gz * stepZ;
-            for (int gx = 0; gx <= gridRes; gx++) {
-                double wx = minX + gx * stepX;
-                if (isPointInWarnedArea(wx, wz, cwaCounties, cMinX, cMaxX, cMinZ, cMaxZ, pointInPolygon(wx, wz))) {
-                    inside[gz][gx] = true;
-                    anyInside = true;
+            if (ov == CountyHatchOverride.FORCE_FULL) {
+                if (Math.abs(polygonSignedArea(countyRing)) >= 25.0) {
+                    rawPieces.add(countyRing);
                 }
-            }
-        }
-        if (!anyInside) return;
-
-        List<double[]> segs = new ArrayList<>();
-        for (int gz = 0; gz < gridRes; gz++) {
-            double z0 = minZ + gz * stepZ;
-            double z1 = z0 + stepZ;
-            double zm = (z0 + z1) * 0.5;
-            for (int gx = 0; gx < gridRes; gx++) {
-                double x0 = minX + gx * stepX;
-                double x1 = x0 + stepX;
-                double xm = (x0 + x1) * 0.5;
-
-                int mask = (inside[gz][gx] ? 1 : 0)
-                        | (inside[gz][gx + 1] ? 2 : 0)
-                        | (inside[gz + 1][gx + 1] ? 4 : 0)
-                        | (inside[gz + 1][gx] ? 8 : 0);
-
-                switch (mask) {
-                    case 1, 14 -> segs.add(new double[]{x0, zm, xm, z0});
-                    case 2, 13 -> segs.add(new double[]{xm, z0, x1, zm});
-                    case 3, 12 -> segs.add(new double[]{x0, zm, x1, zm});
-                    case 4, 11 -> segs.add(new double[]{x1, zm, xm, z1});
-                    case 5     -> { segs.add(new double[]{x0, zm, xm, z0}); segs.add(new double[]{x1, zm, xm, z1}); }
-                    case 6, 9  -> segs.add(new double[]{xm, z0, xm, z1});
-                    case 7, 8  -> segs.add(new double[]{x0, zm, xm, z1});
-                    case 10    -> { segs.add(new double[]{xm, z0, x1, zm}); segs.add(new double[]{x0, zm, xm, z1}); }
-                }
-            }
-        }
-        if (segs.isEmpty()) return;
-
-        boolean[] used = new boolean[segs.size()];
-        List<double[]> bestLoop = new ArrayList<>();
-        double eps = Math.min(stepX, stepZ) * 0.25;
-
-        for (int startIdx = 0; startIdx < segs.size(); startIdx++) {
-            if (used[startIdx]) continue;
-            used[startIdx] = true;
-            double[] first = segs.get(startIdx);
-            List<double[]> loop = new ArrayList<>();
-            loop.add(new double[]{first[0], first[1]});
-            double curX = first[2], curZ = first[3];
-            loop.add(new double[]{curX, curZ});
-
-            boolean extended = true;
-            while (extended) {
-                extended = false;
-                for (int j = 0; j < segs.size(); j++) {
-                    if (used[j]) continue;
-                    double[] s = segs.get(j);
-                    if (Math.hypot(s[0] - curX, s[1] - curZ) <= eps) {
-                        used[j] = true;
-                        curX = s[2]; curZ = s[3];
-                        loop.add(new double[]{curX, curZ});
-                        extended = true;
-                        break;
-                    } else if (Math.hypot(s[2] - curX, s[3] - curZ) <= eps) {
-                        used[j] = true;
-                        curX = s[0]; curZ = s[1];
-                        loop.add(new double[]{curX, curZ});
-                        extended = true;
-                        break;
+            } else {
+                List<List<double[]>> clippedRings = clipSubjectToGeneralCounty(basePoly, countyRing);
+                for (List<double[]> ring : clippedRings) {
+                    if (ring.size() >= 3 && Math.abs(polygonSignedArea(ring)) >= 25.0) {
+                        rawPieces.add(ring);
                     }
                 }
             }
-            if (loop.size() > bestLoop.size()) {
-                bestLoop = loop;
+        }
+
+        if (rawPieces.isEmpty()) return null;
+
+        List<List<double[]>> mergedLoops = mergeAdjacentPolygons(rawPieces);
+        if (mergedLoops.isEmpty()) return null;
+
+        List<Double> outXList = new ArrayList<>();
+        List<Double> outZList = new ArrayList<>();
+        for (List<double[]> piece : mergedLoops) {
+            if (piece.size() < 3 || Math.abs(polygonSignedArea(piece)) < 25.0) continue;
+            if (!outXList.isEmpty()) {
+                outXList.add(Double.NaN);
+                outZList.add(Double.NaN);
+            }
+            for (double[] pt : piece) {
+                outXList.add(pt[0]);
+                outZList.add(pt[1]);
             }
         }
 
-        if (bestLoop.size() < 4) return;
-        bestLoop.remove(bestLoop.size() - 1);
-
-        double tolerance = Math.max(stepX, stepZ) * 1.1;
-        List<double[]> simplified = douglasPeuckerClosed(bestLoop, tolerance);
-        simplified = simplifyPolygonVertices(simplified, Math.min(16, MAX_POLY_VERTS));
-
-        if (simplified.size() < 3) return;
-        polyVertexCount = simplified.size();
-        for (int i = 0; i < polyVertexCount; i++) {
-            polyXs[i] = simplified.get(i)[0];
-            polyYs[i] = simplified.get(i)[1];
+        if (outXList.size() < 3) return null;
+        double[] outX = new double[outXList.size()];
+        double[] outZ = new double[outZList.size()];
+        for (int i = 0; i < outXList.size(); i++) {
+            outX[i] = outXList.get(i);
+            outZ[i] = outZList.get(i);
         }
+        return new double[][]{outX, outZ};
     }
 
-    private List<double[]> douglasPeuckerClosed(List<double[]> pts, double epsilon) {
-        int n = pts.size();
-        if (n <= 4) return pts;
-        int splitIdx = 0;
-        double maxDist = -1.0;
-        double[] p0 = pts.get(0);
-        for (int i = 1; i < n; i++) {
-            double d = Math.hypot(pts.get(i)[0] - p0[0], pts.get(i)[1] - p0[1]);
-            if (d > maxDist) {
-                maxDist = d;
-                splitIdx = i;
+    private List<List<double[]>> clipSubjectToGeneralCounty(List<double[]> subject, List<double[]> county) {
+        if (isPolygonConvex(county)) {
+            List<double[]> single = sutherlandHodgmanClip(subject, county);
+            return single.size() >= 3 ? List.of(single) : List.of();
+        }
+
+        List<List<double[]>> triangles = triangulatePolygon(county);
+        if (triangles.isEmpty()) {
+            List<double[]> fallback = sutherlandHodgmanClip(subject, county);
+            return fallback.size() >= 3 ? List.of(fallback) : List.of();
+        }
+
+        List<List<double[]>> clippedTris = new ArrayList<>();
+        for (List<double[]> tri : triangles) {
+            List<double[]> clipped = sutherlandHodgmanClip(subject, tri);
+            if (clipped.size() >= 3 && Math.abs(polygonSignedArea(clipped)) >= 1.0) {
+                clippedTris.add(clipped);
             }
         }
-        List<double[]> half1 = new ArrayList<>(pts.subList(0, splitIdx + 1));
-        List<double[]> half2 = new ArrayList<>(pts.subList(splitIdx, n));
-        half2.add(p0);
+        if (clippedTris.isEmpty()) return List.of();
+        return mergeAdjacentPolygons(clippedTris);
+    }
 
-        List<double[]> r1 = douglasPeuckerOpen(half1, epsilon);
-        List<double[]> r2 = douglasPeuckerOpen(half2, epsilon);
+    private List<List<double[]>> triangulatePolygon(List<double[]> poly) {
+        List<double[]> pts = new ArrayList<>(cleanPolygonRing(poly));
+        int n = pts.size();
+        if (n < 3) return List.of();
+        if (n == 3) return List.of(pts);
 
-        List<double[]> out = new ArrayList<>(r1.subList(0, r1.size() - 1));
-        out.addAll(r2.subList(0, r2.size() - 1));
+        if (polygonSignedArea(pts) < 0) {
+            Collections.reverse(pts);
+        }
+
+        List<List<double[]>> result = new ArrayList<>();
+        int guard = 0;
+        while (pts.size() > 3 && guard < n * n + 16) {
+            guard++;
+            boolean earFound = false;
+            int m = pts.size();
+            for (int i = 0; i < m; i++) {
+                double[] prev = pts.get((i - 1 + m) % m);
+                double[] curr = pts.get(i);
+                double[] next = pts.get((i + 1) % m);
+
+                double cross = (curr[0] - prev[0]) * (next[1] - prev[1]) - (curr[1] - prev[1]) * (next[0] - prev[0]);
+                if (cross <= 1e-6) continue;
+
+                boolean containsOther = false;
+                for (int j = 0; j < m; j++) {
+                    if (j == (i - 1 + m) % m || j == i || j == (i + 1) % m) continue;
+                    if (pointInTriangle(pts.get(j), prev, curr, next)) {
+                        containsOther = true;
+                        break;
+                    }
+                }
+                if (!containsOther) {
+                    result.add(List.of(prev, curr, next));
+                    pts.remove(i);
+                    earFound = true;
+                    break;
+                }
+            }
+            if (!earFound) break;
+        }
+        if (pts.size() == 3) {
+            result.add(List.of(pts.get(0), pts.get(1), pts.get(2)));
+        }
+        return result;
+    }
+
+    private boolean pointInTriangle(double[] p, double[] a, double[] b, double[] c) {
+        double c1 = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+        double c2 = (c[0] - b[0]) * (p[1] - b[1]) - (c[1] - b[1]) * (p[0] - b[0]);
+        double c3 = (a[0] - c[0]) * (p[1] - c[1]) - (a[1] - c[1]) * (p[0] - c[0]);
+        return (c1 >= -1e-6 && c2 >= -1e-6 && c3 >= -1e-6) || (c1 <= 1e-6 && c2 <= 1e-6 && c3 <= 1e-6);
+    }
+
+    private List<double[]> splitEdgesAtTJunctions(List<double[]> rawEdges) {
+        List<double[]> vertices = new ArrayList<>();
+        for (double[] e : rawEdges) {
+            addUniqueVertex(vertices, e[0], e[1]);
+            addUniqueVertex(vertices, e[2], e[3]);
+        }
+
+        List<double[]> splitEdges = new ArrayList<>();
+        for (double[] e : rawEdges) {
+            double ax = e[0], ay = e[1], bx = e[2], by = e[3];
+            double dx = bx - ax, dy = by - ay;
+            double lenSq = dx * dx + dy * dy;
+            if (lenSq <= 1e-6) continue;
+            double len = Math.sqrt(lenSq);
+
+            List<double[]> onSeg = new ArrayList<>();
+            onSeg.add(new double[]{0.0, ax, ay});
+            onSeg.add(new double[]{1.0, bx, by});
+
+            for (double[] v : vertices) {
+                double t = ((v[0] - ax) * dx + (v[1] - ay) * dy) / lenSq;
+                if (t <= 1e-4 || t >= 1.0 - 1e-4) continue;
+                double projX = ax + t * dx;
+                double projY = ay + t * dy;
+                if (Math.hypot(v[0] - projX, v[1] - projY) <= 0.25 && len * t > 0.1 && len * (1.0 - t) > 0.1) {
+                    onSeg.add(new double[]{t, v[0], v[1]});
+                }
+            }
+
+            onSeg.sort(Comparator.comparingDouble(o -> o[0]));
+            for (int i = 0; i < onSeg.size() - 1; i++) {
+                double[] p1 = onSeg.get(i);
+                double[] p2 = onSeg.get(i + 1);
+                if (Math.hypot(p2[1] - p1[1], p2[2] - p1[2]) > 0.1) {
+                    splitEdges.add(new double[]{p1[1], p1[2], p2[1], p2[2]});
+                }
+            }
+        }
+        return splitEdges;
+    }
+
+    private void addUniqueVertex(List<double[]> vertices, double x, double y) {
+        for (double[] v : vertices) {
+            if (Math.hypot(v[0] - x, v[1] - y) <= 0.15) return;
+        }
+        vertices.add(new double[]{x, y});
+    }
+
+    private List<List<double[]>> mergeAdjacentPolygons(List<List<double[]>> polys) {
+        List<double[]> rawEdges = new ArrayList<>();
+        for (List<double[]> poly : polys) {
+            List<double[]> ring = new ArrayList<>(poly);
+            if (polygonSignedArea(ring) < 0) {
+                Collections.reverse(ring);
+            }
+            int m = ring.size();
+            for (int i = 0; i < m; i++) {
+                double[] a = ring.get(i);
+                double[] b = ring.get((i + 1) % m);
+                if (Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.1) continue;
+                rawEdges.add(new double[]{a[0], a[1], b[0], b[1]});
+            }
+        }
+
+        List<double[]> splitEdges = splitEdgesAtTJunctions(rawEdges);
+        List<double[]> edges = new ArrayList<>();
+        for (double[] edge : splitEdges) {
+            double ax = edge[0], ay = edge[1], bx = edge[2], by = edge[3];
+            int reverseIdx = -1;
+            for (int k = 0; k < edges.size(); k++) {
+                double[] e = edges.get(k);
+                if (Math.hypot(e[0] - bx, e[1] - by) <= 0.35 && Math.hypot(e[2] - ax, e[3] - ay) <= 0.35) {
+                    reverseIdx = k;
+                    break;
+                }
+            }
+            if (reverseIdx >= 0) {
+                edges.remove(reverseIdx);
+            } else {
+                edges.add(edge);
+            }
+        }
+
+        List<List<double[]>> loops = new ArrayList<>();
+        boolean[] used = new boolean[edges.size()];
+        for (int i = 0; i < edges.size(); i++) {
+            if (used[i]) continue;
+            List<double[]> loop = new ArrayList<>();
+            double[] first = edges.get(i);
+            used[i] = true;
+            loop.add(new double[]{first[0], first[1]});
+            double curX = first[2], curY = first[3];
+
+            int steps = 0;
+            while (steps <= edges.size()) {
+                steps++;
+                if (Math.hypot(curX - first[0], curY - first[1]) <= 0.35 && loop.size() >= 3) {
+                    break;
+                }
+                loop.add(new double[]{curX, curY});
+                int nextEdge = -1;
+                double bestDist = 0.35;
+                for (int j = 0; j < edges.size(); j++) {
+                    if (used[j]) continue;
+                    double[] cand = edges.get(j);
+                    double d = Math.hypot(cand[0] - curX, cand[1] - curY);
+                    if (d <= bestDist) {
+                        bestDist = d;
+                        nextEdge = j;
+                    }
+                }
+                if (nextEdge < 0) break;
+                used[nextEdge] = true;
+                curX = edges.get(nextEdge)[2];
+                curY = edges.get(nextEdge)[3];
+            }
+
+            List<double[]> cleaned = cleanCollinearLoop(cleanPolygonRing(loop));
+            if (cleaned.size() >= 3) {
+                loops.add(cleaned);
+            }
+        }
+        return loops.isEmpty() ? polys : loops;
+    }
+
+    private List<double[]> cleanCollinearLoop(List<double[]> pts) {
+        List<double[]> out = new ArrayList<>(pts);
+        boolean changed = true;
+        while (changed && out.size() > 3) {
+            changed = false;
+            int n = out.size();
+            for (int i = 0; i < n; i++) {
+                double[] prev = out.get((i - 1 + n) % n);
+                double[] curr = out.get(i);
+                double[] next = out.get((i + 1) % n);
+                double cross = Math.abs((curr[0] - prev[0]) * (next[1] - curr[1]) - (curr[1] - prev[1]) * (next[0] - curr[0]));
+                double len = Math.hypot(next[0] - prev[0], next[1] - prev[1]);
+                if (len > 0 && (cross / len) < 0.05) {
+                    out.remove(i);
+                    changed = true;
+                    break;
+                }
+            }
+        }
         return out;
     }
 
-    private List<double[]> douglasPeuckerOpen(List<double[]> pts, double epsilon) {
-        if (pts.size() <= 2) return pts;
-        double maxDist = 0.0;
-        int index = 0;
-        double[] start = pts.get(0);
-        double[] end = pts.get(pts.size() - 1);
-        for (int i = 1; i < pts.size() - 1; i++) {
-            double d = pointToSegDist(pts.get(i)[0], pts.get(i)[1], start[0], start[1], end[0], end[1]);
-            if (d > maxDist) {
-                maxDist = d;
-                index = i;
+    private List<double[]> sutherlandHodgmanClip(List<double[]> subject, List<double[]> clipPoly) {
+        List<double[]> output = new ArrayList<>(subject);
+        int clipSize = clipPoly.size();
+        if (clipSize < 3 || output.isEmpty()) return List.of();
+
+        double signedArea = polygonSignedArea(clipPoly);
+        boolean ccw = signedArea > 0.0;
+
+        for (int i = 0; i < clipSize; i++) {
+            if (output.isEmpty()) break;
+            double[] cp1 = clipPoly.get(i);
+            double[] cp2 = clipPoly.get((i + 1) % clipSize);
+
+            List<double[]> input = output;
+            output = new ArrayList<>();
+
+            double[] s = input.get(input.size() - 1);
+            boolean sInside = isInsideClipEdge(s, cp1, cp2, ccw);
+
+            for (double[] e : input) {
+                boolean eInside = isInsideClipEdge(e, cp1, cp2, ccw);
+                if (eInside) {
+                    if (!sInside) {
+                        double[] inter = lineEdgeIntersection(s, e, cp1, cp2);
+                        if (inter != null) output.add(inter);
+                    }
+                    output.add(e);
+                } else if (sInside) {
+                    double[] inter = lineEdgeIntersection(s, e, cp1, cp2);
+                    if (inter != null) output.add(inter);
+                }
+                s = e;
+                sInside = eInside;
             }
         }
-        if (maxDist > epsilon) {
-            List<double[]> left = douglasPeuckerOpen(pts.subList(0, index + 1), epsilon);
-            List<double[]> right = douglasPeuckerOpen(pts.subList(index, pts.size()), epsilon);
-            List<double[]> merged = new ArrayList<>(left.subList(0, left.size() - 1));
-            merged.addAll(right);
-            return merged;
-        } else {
-            List<double[]> endpoints = new ArrayList<>(2);
-            endpoints.add(start);
-            endpoints.add(end);
-            return endpoints;
+        return cleanPolygonRing(output);
+    }
+
+    private boolean isInsideClipEdge(double[] p, double[] a, double[] b, boolean ccw) {
+        double cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+        return ccw ? (cross >= -1e-6) : (cross <= 1e-6);
+    }
+
+    private double[] lineEdgeIntersection(double[] s, double[] e, double[] a, double[] b) {
+        double dx1 = e[0] - s[0];
+        double dy1 = e[1] - s[1];
+        double dx2 = b[0] - a[0];
+        double dy2 = b[1] - a[1];
+        double denom = dx1 * dy2 - dy1 * dx2;
+        if (Math.abs(denom) < 1e-12) {
+            return new double[]{e[0], e[1]};
         }
+        double t = ((a[0] - s[0]) * dy2 - (a[1] - s[1]) * dx2) / denom;
+        t = Math.max(0.0, Math.min(1.0, t));
+        return new double[]{s[0] + t * dx1, s[1] + t * dy1};
+    }
+
+    private double polygonSignedArea(List<double[]> poly) {
+        double area = 0.0;
+        int n = poly.size();
+        for (int i = 0, j = n - 1; i < n; j = i++) {
+            area += (poly.get(j)[0] * poly.get(i)[1]) - (poly.get(i)[0] * poly.get(j)[1]);
+        }
+        return area * 0.5;
+    }
+
+    private boolean isPolygonConvex(List<double[]> poly) {
+        int n = poly.size();
+        if (n < 3) return false;
+        int sign = 0;
+        for (int i = 0; i < n; i++) {
+            double[] p0 = poly.get(i);
+            double[] p1 = poly.get((i + 1) % n);
+            double[] p2 = poly.get((i + 2) % n);
+            double cross = (p1[0] - p0[0]) * (p2[1] - p1[1]) - (p1[1] - p0[1]) * (p2[0] - p1[0]);
+            if (Math.abs(cross) > 1e-6) {
+                int s = cross > 0 ? 1 : -1;
+                if (sign == 0) sign = s;
+                else if (sign != s) return false;
+            }
+        }
+        return true;
+    }
+
+    private List<double[]> cleanPolygonRing(List<double[]> pts) {
+        List<double[]> cleaned = new ArrayList<>(pts.size());
+        for (double[] p : pts) {
+            if (cleaned.isEmpty()) {
+                cleaned.add(p);
+            } else {
+                double[] prev = cleaned.get(cleaned.size() - 1);
+                if (Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 0.1) {
+                    cleaned.add(p);
+                }
+            }
+        }
+        if (cleaned.size() > 1) {
+            double[] first = cleaned.get(0);
+            double[] last = cleaned.get(cleaned.size() - 1);
+            if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 0.1) {
+                cleaned.remove(cleaned.size() - 1);
+            }
+        }
+        return cleaned;
+    }
+
+    private void redrawFromWarnedArea() {
+        double[][] computed = computeWarnedAreaPolygon();
+        if (computed == null) return;
+        List<double[]> firstRing = new ArrayList<>();
+        for (int i = 0; i < computed[0].length; i++) {
+            if (Double.isNaN(computed[0][i]) || Double.isNaN(computed[1][i])) break;
+            firstRing.add(new double[]{computed[0][i], computed[1][i]});
+        }
+        if (firstRing.size() < 3) return;
+        firstRing = simplifyPolygonVertices(firstRing, MAX_POLY_VERTS);
+        polyVertexCount = Math.min(firstRing.size(), MAX_POLY_VERTS);
+        for (int i = 0; i < polyVertexCount; i++) {
+            polyXs[i] = firstRing.get(i)[0];
+            polyYs[i] = firstRing.get(i)[1];
+        }
+        countyHatchOverrides.clear();
     }
 
     private List<double[]> simplifyPolygonVertices(List<double[]> poly, int maxVerts) {

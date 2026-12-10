@@ -99,6 +99,26 @@ public final class BroadcasterAwipsNetwork {
         }
     }
 
+    public record OpenHelpScreenPayload(
+            int screenType
+    ) implements CustomPacketPayload {
+
+        public static final Type<OpenHelpScreenPayload> TYPE =
+                new Type<>(AwipsCavePlugin.id("open_help_screen"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, OpenHelpScreenPayload> CODEC =
+                StreamCodec.composite(
+                        net.minecraft.network.codec.ByteBufCodecs.VAR_INT,
+                        OpenHelpScreenPayload::screenType,
+                        OpenHelpScreenPayload::new
+                );
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     public static void openConfigScreen(ServerPlayer player) {
         WorldConfigData.ensureLoaded();
 
@@ -111,6 +131,20 @@ public final class BroadcasterAwipsNetwork {
         );
 
         ServerPlayNetworking.send(player, new OpenConfigScreenPayload(config));
+    }
+
+    public static void openOpHelpScreen(ServerPlayer player) {
+        ServerPlayNetworking.send(
+                player,
+                new OpenHelpScreenPayload(0)
+        );
+    }
+
+    public static void openTownHelpScreen(ServerPlayer player) {
+        ServerPlayNetworking.send(
+                player,
+                new OpenHelpScreenPayload(1)
+        );
     }
 
     public record SaveWorldCanvasPayload(
@@ -781,101 +815,6 @@ public final class BroadcasterAwipsNetwork {
         return false;
     }
 
-    private static double[][] clipPolygonToJurisdiction(double[] polyXs, double[] polyZs, Collection<String> allowedCountyIds) {
-        if (polyXs == null || polyZs == null || allowedCountyIds == null || allowedCountyIds.isEmpty()) {
-            return null;
-        }
-
-        List<double[]> subject = new ArrayList<>();
-        int n = Math.min(polyXs.length, polyZs.length);
-        for (int i = 0; i < n; i++) {
-            if (!Double.isNaN(polyXs[i]) && !Double.isNaN(polyZs[i])) {
-                subject.add(new double[]{polyXs[i], polyZs[i]});
-            }
-        }
-        if (subject.size() < 3) return null;
-
-        java.awt.geom.Path2D.Double subjPath = new java.awt.geom.Path2D.Double(java.awt.geom.Path2D.WIND_NON_ZERO);
-        subjPath.moveTo(subject.get(0)[0], subject.get(0)[1]);
-        for (int i = 1; i < subject.size(); i++) {
-            subjPath.lineTo(subject.get(i)[0], subject.get(i)[1]);
-        }
-        subjPath.closePath();
-        java.awt.geom.Area subjectArea = new java.awt.geom.Area(subjPath);
-        if (subjectArea.isEmpty()) return null;
-
-        Set<String> allowed = new HashSet<>(allowedCountyIds);
-        java.awt.geom.Area unionedJurisdiction = new java.awt.geom.Area();
-
-        for (WorldCanvasData.County county : WorldCanvasData.getCountiesSnapshot()) {
-            if (!allowed.contains(county.id) || county.vertices.size() < 3) continue;
-
-            java.awt.geom.Path2D.Double countyPath = new java.awt.geom.Path2D.Double(java.awt.geom.Path2D.WIND_NON_ZERO);
-            countyPath.moveTo(county.vertices.get(0).x(), county.vertices.get(0).z());
-            for (int i = 1; i < county.vertices.size(); i++) {
-                countyPath.lineTo(county.vertices.get(i).x(), county.vertices.get(i).z());
-            }
-            countyPath.closePath();
-
-            java.awt.geom.Area countyArea = new java.awt.geom.Area(countyPath);
-            countyArea.intersect(subjectArea);
-            if (!countyArea.isEmpty()) {
-                unionedJurisdiction.add(countyArea);
-            }
-        }
-
-        if (unionedJurisdiction.isEmpty()) return null;
-
-        List<Double> outX = new ArrayList<>();
-        List<Double> outZ = new ArrayList<>();
-        List<double[]> currentRing = new ArrayList<>();
-        double[] coords = new double[6];
-        java.awt.geom.PathIterator it = unionedJurisdiction.getPathIterator(null, 0.25);
-
-        while (!it.isDone()) {
-            int seg = it.currentSegment(coords);
-            if (seg == java.awt.geom.PathIterator.SEG_MOVETO) {
-                currentRing = new ArrayList<>();
-                currentRing.add(new double[]{coords[0], coords[1]});
-            } else if (seg == java.awt.geom.PathIterator.SEG_LINETO) {
-                double[] last = currentRing.get(currentRing.size() - 1);
-                if (Math.hypot(coords[0] - last[0], coords[1] - last[1]) > 1e-4) {
-                    currentRing.add(new double[]{coords[0], coords[1]});
-                }
-            } else if (seg == java.awt.geom.PathIterator.SEG_CLOSE) {
-                if (currentRing.size() > 1) {
-                    double[] first = currentRing.get(0);
-                    double[] last = currentRing.get(currentRing.size() - 1);
-                    if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-4) {
-                        currentRing.remove(currentRing.size() - 1);
-                    }
-                }
-                if (currentRing.size() >= 3) {
-                    if (!outX.isEmpty()) {
-                        outX.add(Double.NaN);
-                        outZ.add(Double.NaN);
-                    }
-                    for (double[] pt : currentRing) {
-                        outX.add(pt[0]);
-                        outZ.add(pt[1]);
-                    }
-                }
-                currentRing = new ArrayList<>();
-            }
-            it.next();
-        }
-
-        if (outX.isEmpty()) return null;
-
-        double[] finalXs = new double[outX.size()];
-        double[] finalZs = new double[outZ.size()];
-        for (int i = 0; i < outX.size(); i++) {
-            finalXs[i] = outX.get(i);
-            finalZs[i] = outZ.get(i);
-        }
-        return new double[][]{finalXs, finalZs};
-    }
-
     private static List<String> extractBriefWarningLines(String fullText) {
         List<String> out = new ArrayList<>();
         if (fullText == null || fullText.isBlank()) return out;
@@ -1009,6 +948,7 @@ public final class BroadcasterAwipsNetwork {
         PayloadTypeRegistry.playS2C().register(BroadcastCancelledWarningPayload.TYPE, BroadcastCancelledWarningPayload.CODEC);
 
         PayloadTypeRegistry.playS2C().register(OpenConfigScreenPayload.TYPE, OpenConfigScreenPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(OpenHelpScreenPayload.TYPE, OpenHelpScreenPayload.CODEC);
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer joining = handler.getPlayer();
@@ -1197,16 +1137,6 @@ public final class BroadcasterAwipsNetwork {
                         return;
                     }
 
-                    double[][] clippedPoly = clipPolygonToJurisdiction(payload.polyXs(), payload.polyYs(), cfg.selectedCountyIds);
-                    if (clippedPoly == null || clippedPoly[0].length < 3) {
-                        sender.sendSystemMessage(Component.literal(
-                                "§c[AWIPS] Warning polygon is completely outside " + cfg.jurisName + "'s jurisdiction."
-                        ));
-                        return;
-                    }
-                    finalPolyXs = clippedPoly[0];
-                    finalPolyYs = clippedPoly[1];
-
                     allowedCounties = cfg.selectedCountyIds;
                     officeLabel = cfg.jurisName;
                 }
@@ -1331,15 +1261,6 @@ public final class BroadcasterAwipsNetwork {
                         ));
                         return;
                     }
-                    double[][] clippedPoly = clipPolygonToJurisdiction(payload.polyXs(), payload.polyYs(), cfg.selectedCountyIds);
-                    if (clippedPoly == null || clippedPoly[0].length < 3) {
-                        sender.sendSystemMessage(Component.literal(
-                                "§c[AWIPS] Updated polygon is completely outside " + cfg.jurisName + "'s jurisdiction."
-                        ));
-                        return;
-                    }
-                    finalPolyXs = clippedPoly[0];
-                    finalPolyYs = clippedPoly[1];
                     allowedCounties = cfg.selectedCountyIds;
                 }
 

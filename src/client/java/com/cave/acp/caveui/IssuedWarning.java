@@ -7,6 +7,8 @@ import java.util.Locale;
 
 public class IssuedWarning {
 
+    private static int localSequence = 1;
+
     private String warningText;
     private double[] polygonXs;
     private double[] polygonYs;
@@ -59,7 +61,7 @@ public class IssuedWarning {
         this.warningColor = getColorForProduct(newProductType, newWfAlertCode, newText);
     }
 
-    private String generateWarningId(String username) {
+    private synchronized String generateWarningId(String username) {
         long now = System.currentTimeMillis();
         Instant instant = Instant.ofEpochMilli(now);
         java.time.ZonedDateTime zdt = instant.atZone(ZoneId.of("UTC"));
@@ -71,10 +73,12 @@ public class IssuedWarning {
                 ? Character.toUpperCase(username.charAt(0))
                 : (username != null && !username.isEmpty() ? username.charAt(0) : 'X');
 
-        String hourStr = String.format("%02d", hour);
-        String minStr = String.format("%02d", minute);
+        int seq = localSequence++;
+        if (localSequence > 999) {
+            localSequence = 1;
+        }
 
-        return String.format("%c%s%s01", firstChar, hourStr, minStr);
+        return String.format("%c%02d%02d%03d", firstChar, hour, minute, seq);
     }
 
     private int getColorForProduct(int productType, int wfAlertCode, String text) {
@@ -112,6 +116,7 @@ public class IssuedWarning {
     public String getIssuedBy() { return issuedBy; }
     public long getIssuedTime() { return issuedTime; }
     public long getExpiresTime() { return expiresTime; }
+    public void setExpiresTime(long expiresTime) { this.expiresTime = expiresTime; }
     public String getWarningId() { return warningId; }
     public int getProductType() { return productType; }
     public int getWfAlertCode() { return wfAlertCode; }

@@ -62,8 +62,12 @@ public class IssuedWarningsManager {
     public synchronized void removeByServerOrLocalId(String warningId) {
         if (warningId == null || warningId.isEmpty()) return;
         String mappedLocal = serverIdToLocalId.remove(warningId);
-        activeWarnings.removeIf(w -> warningId.equals(w.getWarningId()) || (mappedLocal != null && mappedLocal.equals(w.getWarningId())));
-        serverIdToLocalId.values().removeIf(val -> val.equals(warningId) || (mappedLocal != null && val.equals(mappedLocal)));
+        if (mappedLocal != null) {
+            activeWarnings.removeIf(w -> mappedLocal.equals(w.getWarningId()));
+        } else {
+            activeWarnings.removeIf(w -> warningId.equals(w.getWarningId()));
+            serverIdToLocalId.values().removeIf(warningId::equals);
+        }
     }
 
     public synchronized void cleanupExpired() {
