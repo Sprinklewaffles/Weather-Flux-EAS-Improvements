@@ -652,6 +652,19 @@ public final class AwipsCavePlugin implements ModInitializer {
                                             )
                                     )
                             )
+
+                            .then(Commands.literal("help")
+                                    .requires(source -> source.isPlayer())
+                                    .executes(ctx -> {
+
+                                        ServerPlayer player = ctx.getSource().getPlayerOrException();
+
+                                        BroadcasterAwipsNetwork.openOpHelpScreen(player);
+
+                                        return 1;
+                                    })
+                            )
+
                             .then(Commands.literal("county")
                                     .then(Commands.literal("create")
                                             .then(Commands.argument("name", StringArgumentType.string())
@@ -1128,6 +1141,17 @@ public final class AwipsCavePlugin implements ModInitializer {
                                                 () -> Component.literal("Your town has been removed!"),
                                                 true
                                         );
+
+                                        return 1;
+                                    })
+                            )
+                            .then(Commands.literal("help")
+                                    .requires(source -> source.isPlayer())
+                                    .executes(ctx -> {
+
+                                        ServerPlayer player = ctx.getSource().getPlayerOrException();
+
+                                        BroadcasterAwipsNetwork.openTownHelpScreen(player);
 
                                         return 1;
                                     })

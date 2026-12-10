@@ -946,7 +946,6 @@ public final class BroadcasterAwipsNetwork {
         PayloadTypeRegistry.playS2C().register(SyncWorldCanvasPayload.TYPE, SyncWorldCanvasPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BroadcastIssuedWarningPayload.TYPE, BroadcastIssuedWarningPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BroadcastCancelledWarningPayload.TYPE, BroadcastCancelledWarningPayload.CODEC);
-
         PayloadTypeRegistry.playS2C().register(OpenConfigScreenPayload.TYPE, OpenConfigScreenPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(OpenHelpScreenPayload.TYPE, OpenHelpScreenPayload.CODEC);
 
