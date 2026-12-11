@@ -203,13 +203,19 @@ public class CaveUI extends Screen {
 
     private IssuedWarning findWarningAtWorld(double wx, double wz) {
         List<IssuedWarning> active = IssuedWarningsManager.getInstance().getActiveWarnings();
-        for (int i = active.size() - 1; i >= 0; i--) {
+        IssuedWarning best = null;
+        int bestPriority = Integer.MIN_VALUE;
+        for (int i = 0; i < active.size(); i++) {
             IssuedWarning w = active.get(i);
             if (ServerActiveWarnings.isPointInPolygon(wx, wz, w.getPolygonXs(), w.getPolygonYs())) {
-                return w;
+                int prio = w.getSelectionPriority();
+                if (prio >= bestPriority) {
+                    bestPriority = prio;
+                    best = w;
+                }
             }
         }
-        return null;
+        return best;
     }
 
     private void renderWarningContextMenu(GuiGraphics g, int mouseX, int mouseY) {

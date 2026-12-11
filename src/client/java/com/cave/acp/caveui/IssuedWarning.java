@@ -90,10 +90,42 @@ public class IssuedWarning {
                     : 0xFFFFB703;
             case 2 -> 0xFFFFFF66;
             case 3 -> 0xFF00CC44;
+            case 4 -> wfAlertCode == 2 ? 0xFF9370DB : 0xFFFF4500;
+            case 5 -> 0xFFC71585;
+            case 6 -> 0xFFFF69B4;
+            case 7 -> 0xFF7B68EE;
+            case 8 -> 0xFFB22222;
+            case 9 -> 0xFFDC143C;
             case 10 -> 0xFFFF3366;
             case 11 -> 0xFFDB7093;
             case 12 -> 0xFF2E8B57;
+            case 13 -> 0xFF4682B4;
+            case 14 -> 0xFFB22222;
+            case 15 -> 0xFFDC143C;
             default -> 0xFF00B4D8;
+        };
+    }
+
+    public int getSelectionPriority() {
+        String upper = warningText != null ? warningText.toUpperCase(Locale.ROOT) : "";
+        return switch (productType) {
+            case 0 -> 1000 + Math.max(0, wfAlertCode) * 10;
+            case 9 -> 900 + Math.max(0, wfAlertCode) * 10;
+            case 1 -> 800 + (upper.contains("DESTRUCTIVE") ? 20 : (upper.contains("CONSIDERABLE") ? 10 : 0));
+            case 8 -> 750;
+            case 4 -> 700 + (wfAlertCode == 2 ? 15 : 0);
+            case 3 -> 650;
+            case 5 -> 600 + (wfAlertCode == 2 ? 15 : 0);
+            case 6 -> 550;
+            case 7 -> 500;
+            case 2 -> 400;
+            case 15 -> 300;
+            case 10 -> 280;
+            case 14 -> 260;
+            case 11 -> 240;
+            case 13 -> 220;
+            case 12 -> 200;
+            default -> 100;
         };
     }
 

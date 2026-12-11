@@ -2,6 +2,7 @@ package com.cave.acp.caveui;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.Font;
+import org.lwjgl.glfw.GLFW;
 
 public class WarningTextScreen {
 
@@ -32,7 +33,7 @@ public class WarningTextScreen {
     private static final int RESIZE_MARGIN = 8;
 
     private int panelW = 600;
-    private int panelH = 400;
+    private int panelH = 420;
     private int panelX = 50;
     private int panelY = 50;
 
@@ -41,8 +42,12 @@ public class WarningTextScreen {
     private boolean resizingPanel = false;
     private int resizeMode = 0;
 
-    private int btnCopyX, btnCopyY, btnCopyW, btnCopyH;
-    private int btnIssueX, btnIssueY, btnIssueW, btnIssueH;
+    private final boolean customSpsEditable;
+    private String customBodyInput = "STRONG TO GUSTY WINDS AND BRIEF HEAVY RAINFALL ARE MOVING ACROSS THE AREA.";
+    private String customHazardInput = "GUSTY WINDS UP TO 45 MPH AND SMALL HAIL.";
+    private String customSourceInput = "";
+    private String customImpactInput = "GUSTY WINDS COULD KNOCK DOWN TREE LIMBS AND BLOW AROUND UNSECURED OBJECTS.";
+    private int activeInputField = 0;
 
     public WarningTextScreen(WarningTextGenerator generator, Font font, int screenWidth, int screenHeight) {
         this.generator = generator;
@@ -51,8 +56,28 @@ public class WarningTextScreen {
         this.screenHeight = screenHeight;
         this.issuanceHelper = new WarningIssuanceHelper(generator.getWarnGen());
 
-        String baseText = generator.generateWarningText();
-        this.warningText = generator.insertPlayerName(baseText, issuanceHelper.getPlayerName());
+        WarnGen wg = generator.getWarnGen();
+        this.customSpsEditable = (!wg.isSpcWatchMode() && wg.getActiveWfoProduct() == 2 && wg.selectedSpsMode == 1);
+
+        if (this.customSpsEditable) {
+            rebuildCustomSpsText();
+        } else {
+            String baseText = generator.generateWarningText();
+            this.warningText = generator.insertPlayerName(baseText, issuanceHelper.getPlayerName());
+        }
+    }
+
+    private void rebuildCustomSpsText() {
+        this.warningText = generator.buildCustomSpsBulletin(
+                customBodyInput,
+                customHazardInput,
+                customSourceInput,
+                customImpactInput
+        );
+    }
+
+    private int getCustomEditorHeight() {
+        return customSpsEditable ? 104 : 0;
     }
 
     public void render(GuiGraphics g, int mouseX, int mouseY) {
@@ -70,7 +95,8 @@ public class WarningTextScreen {
         g.fill(ox, oy + panelH - 1, ox + panelW, oy + panelH, PANEL_BDR);
 
         g.fill(ox + 1, oy + 1, ox + panelW - 1, oy + TITLE_H, PANEL_TITLE);
-        g.drawString(this.font, "Warning Text", ox + 5, oy + (TITLE_H - fh(this.font)) / 2, WHITE, false);
+        String title = customSpsEditable ? "Warning Text - Custom Special Weather Statement" : "Warning Text";
+        g.drawString(this.font, title, ox + 5, oy + (TITLE_H - fh(this.font)) / 2, WHITE, false);
 
         int cbX = ox + panelW - 13;
         int cbY = oy + 2;
@@ -78,8 +104,13 @@ public class WarningTextScreen {
         g.drawString(this.font, "\u00D7", cbX + 2, cbY + 1, WHITE, false);
 
         int contentLeft = ox + CONTENT_X;
-        int contentTop = oy + TITLE_H;
         int contentRight = ox + panelW - 10;
+
+        if (customSpsEditable) {
+            renderCustomSpsFields(g, ox, oy + TITLE_H + 3, panelW - 8);
+        }
+
+        int contentTop = oy + TITLE_H + getCustomEditorHeight();
         int contentBottom = oy + panelH - 20;
 
         g.enableScissor(contentLeft, contentTop, contentRight, contentBottom);
@@ -108,11 +139,39 @@ public class WarningTextScreen {
         }
 
         g.pose().popMatrix();
+    }
 
-        if (mouseX >= cbX * PANEL_SCALE + panelX && mouseX < (cbX + 10) * PANEL_SCALE + panelX &&
-                mouseY >= cbY * PANEL_SCALE + panelY && mouseY < (cbY + 10) * PANEL_SCALE + panelY) {
-            this.open = false;
+    private void renderCustomSpsFields(GuiGraphics g, int ox, int startY, int totalW) {
+        int fieldW = totalW - 8;
+        int fx = ox + 4;
+        int y = startY;
+
+        drawInputField(g, fx, y, fieldW, 13, "STATEMENT:", customBodyInput, activeInputField == 0);
+        y += 24;
+        drawInputField(g, fx, y, fieldW, 13, "HAZARD... (required):", customHazardInput, activeInputField == 1);
+        y += 24;
+        drawInputField(g, fx, y, fieldW, 13, "SOURCE... (optional):", customSourceInput, activeInputField == 2);
+        y += 24;
+        drawInputField(g, fx, y, fieldW, 13, "IMPACT... (required):", customImpactInput, activeInputField == 3);
+        y += 24;
+
+        g.fill(ox + 2, y + 1, ox + panelW - 2, y + 2, PANEL_SEP);
+    }
+
+    private void drawInputField(GuiGraphics g, int x, int y, int w, int boxH, String label, String value, boolean focused) {
+        g.drawString(this.font, label, x, y, PANEL_TITLE, false);
+        int bx = x;
+        int by = y + fh(this.font) + 1;
+        int bdr = focused ? 0xFF1A538B : PANEL_BDR;
+        g.fill(bx, by, bx + w, by + boxH, bdr);
+        g.fill(bx + 1, by + 1, bx + w - 1, by + boxH - 1, WHITE);
+
+        String display = value + (focused && (System.currentTimeMillis() / 500L) % 2 == 0 ? "_" : "");
+        int maxTextW = w - 8;
+        while (this.font.width(display) > maxTextW && display.length() > 1) {
+            display = display.substring(1);
         }
+        g.drawString(this.font, display, bx + 3, by + (boxH - fh(this.font)) / 2, TEXT_NORMAL, false);
     }
 
     private void flatBtn(GuiGraphics g, Font font, int x, int y, int w, int h, String label, String id) {
@@ -136,9 +195,6 @@ public class WarningTextScreen {
             double confirmLX = (mouseX / PANEL_SCALE) - confirmPanelX;
             double confirmLY = (mouseY / PANEL_SCALE) - confirmPanelY;
 
-            System.out.println("[Confirmation Dialog] Click at confirmLX: " + confirmLX + ", confirmLY: " + confirmLY);
-            System.out.println("[Button Check] Y range: " + (confirmPanelH - 20) + "-" + (confirmPanelH - 8) + ", X range: 135-195");
-
             if (confirmLX >= 0 && confirmLX < confirmPanelW && confirmLY >= 0 && confirmLY < confirmPanelH) {
                 int btnY = confirmPanelH - 20;
                 int btnW = 60;
@@ -148,13 +204,11 @@ public class WarningTextScreen {
                 int startX = (confirmPanelW - totalBtnW) / 2;
 
                 if (confirmLX >= startX && confirmLX < startX + btnW && confirmLY >= btnY && confirmLY < btnY + btnH) {
-                    System.out.println("[Confirmation Dialog] ISSUE BUTTON CLICKED!");
                     issueWarning();
                     return true;
                 }
                 if (confirmLX >= startX + btnW + btnSpacing && confirmLX < startX + btnW + btnSpacing + btnW &&
                         confirmLY >= btnY && confirmLY < btnY + btnH) {
-                    System.out.println("[Confirmation Dialog] CANCEL BUTTON CLICKED!");
                     showingConfirmation = false;
                     return true;
                 }
@@ -166,13 +220,7 @@ public class WarningTextScreen {
             return false;
         }
 
-        int ox = (int)(panelX / PANEL_SCALE);
-        int oy = (int)(panelY / PANEL_SCALE);
-        int cbX = ox + panelW - 13;
-        int cbY = oy + 2;
-
-        if (mouseX >= cbX * PANEL_SCALE && mouseX < (cbX + 10) * PANEL_SCALE &&
-                mouseY >= cbY * PANEL_SCALE && mouseY < (cbY + 10) * PANEL_SCALE) {
+        if (panelLX >= panelW - 13 && panelLX < panelW - 3 && panelLY >= 2 && panelLY < 12) {
             this.open = false;
             return true;
         }
@@ -198,6 +246,15 @@ public class WarningTextScreen {
             return true;
         }
 
+        if (customSpsEditable && panelLY >= TITLE_H + 3 && panelLY < TITLE_H + getCustomEditorHeight()) {
+            double relY = panelLY - (TITLE_H + 3);
+            int idx = (int)(relY / 24.0);
+            if (idx >= 0 && idx <= 3) {
+                activeInputField = idx;
+                return true;
+            }
+        }
+
         if (panelLX >= 3 && panelLX < 3 + this.font.width("Copy Text") + 8 &&
                 panelLY >= panelH - 16 && panelLY < panelH - 4) {
             copyToClipboard();
@@ -206,12 +263,58 @@ public class WarningTextScreen {
 
         if (panelLX >= panelW - this.font.width("Issue") - 12 && panelLX < panelW - 4 &&
                 panelLY >= panelH - 16 && panelLY < panelH - 4) {
-            System.out.println("[Issue Button] Clicked!");
             showConfirmationDialog();
             return true;
         }
 
         return false;
+    }
+
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (!open || !customSpsEditable || showingConfirmation) return false;
+
+        if (keyCode == GLFW.GLFW_KEY_TAB) {
+            activeInputField = (activeInputField + 1) % 4;
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            String cur = getActiveFieldValue();
+            if (!cur.isEmpty()) {
+                setActiveFieldValue(cur.substring(0, cur.length() - 1));
+                rebuildCustomSpsText();
+            }
+            return true;
+        }
+        return false;
+    }
+
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (!open || !customSpsEditable || showingConfirmation) return false;
+        if (codePoint >= 32 && codePoint != 127) {
+            setActiveFieldValue(getActiveFieldValue() + codePoint);
+            rebuildCustomSpsText();
+            return true;
+        }
+        return false;
+    }
+
+    private String getActiveFieldValue() {
+        return switch (activeInputField) {
+            case 0 -> customBodyInput;
+            case 1 -> customHazardInput;
+            case 2 -> customSourceInput;
+            case 3 -> customImpactInput;
+            default -> "";
+        };
+    }
+
+    private void setActiveFieldValue(String val) {
+        switch (activeInputField) {
+            case 0 -> customBodyInput = val;
+            case 1 -> customHazardInput = val;
+            case 2 -> customSourceInput = val;
+            case 3 -> customImpactInput = val;
+        }
     }
 
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
@@ -223,7 +326,7 @@ public class WarningTextScreen {
                 panelW = (int) Math.max(300, panelLX);
             }
             if (resizeMode == 2 || resizeMode == 3) {
-                panelH = (int) Math.max(200, panelLY);
+                panelH = (int) Math.max(240, panelLY);
             }
             return true;
         }
@@ -240,10 +343,11 @@ public class WarningTextScreen {
     }
 
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        int topOffset = TITLE_H + getCustomEditorHeight();
         int contentLeft = (int)(panelX + CONTENT_X * PANEL_SCALE);
-        int contentTop = (int)(panelY + TITLE_H * PANEL_SCALE);
+        int contentTop = (int)(panelY + topOffset * PANEL_SCALE);
         int contentW = (int)(panelW * PANEL_SCALE - 20);
-        int contentH = (int)((panelH - TITLE_H - 30) * PANEL_SCALE);
+        int contentH = (int)((panelH - topOffset - 30) * PANEL_SCALE);
         int contentRight = contentLeft + contentW;
         int contentBottom = contentTop + contentH;
 
@@ -288,8 +392,6 @@ public class WarningTextScreen {
     }
 
     private void renderConfirmationDialog(GuiGraphics g) {
-        System.out.println("[renderConfirmationDialog] Drawing at " + confirmPanelX + ", " + confirmPanelY);
-
         int ox = confirmPanelX;
         int oy = confirmPanelY;
 
@@ -324,9 +426,6 @@ public class WarningTextScreen {
             showingConfirmation = false;
             this.open = false;
             generator.getWarnGen().resetAndClose();
-            System.out.println("[WarnGen] Issuance complete - window closing");
-        } else {
-            System.out.println("[WarnGen] Issuance failed");
         }
     }
 
