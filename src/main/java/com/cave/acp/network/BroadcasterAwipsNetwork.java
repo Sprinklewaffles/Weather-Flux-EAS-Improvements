@@ -875,6 +875,16 @@ public final class BroadcasterAwipsNetwork {
             }
             case 2 -> "§e§lSPECIAL WEATHER STATEMENT" + suffix;
             case 3 -> "§2§lFLASH FLOOD WARNING" + suffix;
+            case 4 -> upperWarningText.contains("PARTICULARLY DANGEROUS SITUATION")
+                    ? "§d§lPDS BLIZZARD WARNING" + suffix
+                    : "§b§lBLIZZARD WARNING" + suffix;
+            case 5 -> upperWarningText.contains("SNOW SQUALL IMPACT...SIGNIFICANT")
+                    ? "§b§lSIGNIFICANT SNOW SQUALL WARNING" + suffix
+                    : "§b§lSNOW SQUALL WARNING" + suffix;
+            case 6 -> "§d§lWINTER STORM WARNING" + suffix;
+            case 7 -> "§9§lWINTER WEATHER ADVISORY" + suffix;
+            case 8 -> "§6§lTROPICAL STORM WARNING" + suffix;
+            case 9 -> "§4§lHURRICANE WARNING" + suffix;
             case 10 -> wfAlertCode == 2
                     ? "§d§lPDS TORNADO WATCH" + suffix
                     : "§c§lTORNADO WATCH" + suffix;
@@ -882,6 +892,15 @@ public final class BroadcasterAwipsNetwork {
                     ? "§6§lPDS SEVERE THUNDERSTORM WATCH" + suffix
                     : "§e§lSEVERE THUNDERSTORM WATCH" + suffix;
             case 12 -> "§a§lFLASH FLOOD WATCH" + suffix;
+            case 13 -> wfAlertCode == 2
+                    ? "§d§lPDS WINTER STORM WATCH" + suffix
+                    : "§b§lWINTER STORM WATCH" + suffix;
+            case 14 -> upperWarningText.contains("TROPICAL STORM WARNING")
+                    ? "§6§lTROPICAL STORM WARNING" + suffix
+                    : "§e§lTROPICAL STORM WATCH" + suffix;
+            case 15 -> upperWarningText.contains("HURRICANE WARNING")
+                    ? "§4§lHURRICANE WARNING" + suffix
+                    : "§d§lHURRICANE WATCH" + suffix;
             default -> "§b§lNWS WEATHER BULLETIN" + suffix;
         };
     }
@@ -1079,35 +1098,45 @@ public final class BroadcasterAwipsNetwork {
                 double[] finalPolyYs = payload.polyYs();
 
                 if (cfg.spcMode) {
-                    List<WorldCanvasData.County> allCounties = WorldCanvasData.getCountiesSnapshot();
-                    if (allCounties.isEmpty()) {
-                        sender.sendSystemMessage(Component.literal(
-                                "§c[AWIPS] No counties have been defined on the World Canvas yet."
-                        ));
-                        return;
-                    }
-                    Set<String> validIds = new HashSet<>();
-                    for (WorldCanvasData.County c : allCounties) {
-                        validIds.add(c.id);
-                    }
+                    boolean isPolygonCyclone = (payload.productType() == 14 || payload.productType() == 15);
+                    if (isPolygonCyclone) {
+                        if (finalPolyXs == null || finalPolyYs == null || Math.min(finalPolyXs.length, finalPolyYs.length) < 3) {
+                            sender.sendSystemMessage(Component.literal(
+                                    "§c[AWIPS] Please place at least 3 polygon vertices for the Tropical/Hurricane product."
+                            ));
+                            return;
+                        }
+                        allowedCounties = List.of();
+                    } else {
+                        List<WorldCanvasData.County> allCounties = WorldCanvasData.getCountiesSnapshot();
+                        if (allCounties.isEmpty()) {
+                            sender.sendSystemMessage(Component.literal(
+                                    "§c[AWIPS] No counties have been defined on the World Canvas yet."
+                            ));
+                            return;
+                        }
+                        Set<String> validIds = new HashSet<>();
+                        for (WorldCanvasData.County c : allCounties) {
+                            validIds.add(c.id);
+                        }
 
-                    List<String> chosenIds = new ArrayList<>();
-                    if (payload.selectedCountyIds() != null) {
-                        for (String id : payload.selectedCountyIds()) {
-                            if (validIds.contains(id) && !chosenIds.contains(id)) {
-                                chosenIds.add(id);
+                        List<String> chosenIds = new ArrayList<>();
+                        if (payload.selectedCountyIds() != null) {
+                            for (String id : payload.selectedCountyIds()) {
+                                if (validIds.contains(id) && !chosenIds.contains(id)) {
+                                    chosenIds.add(id);
+                                }
                             }
                         }
-                    }
 
-                    if (chosenIds.isEmpty()) {
-                        sender.sendSystemMessage(Component.literal(
-                                "§c[AWIPS] Please select at least one county for the SPC Watch."
-                        ));
-                        return;
+                        if (chosenIds.isEmpty()) {
+                            sender.sendSystemMessage(Component.literal(
+                                    "§c[AWIPS] Please select at least one county for the SPC Watch."
+                            ));
+                            return;
+                        }
+                        allowedCounties = chosenIds;
                     }
-
-                    allowedCounties = chosenIds;
                     String wfoName = BroadcasterAwipsData.getEffectiveBroadcasterName(targetPos);
                     officeLabel = (wfoName != null && !wfoName.isBlank()) ? "SPC (" + wfoName + ")" : "SPC";
                 } else {
@@ -1227,26 +1256,37 @@ public final class BroadcasterAwipsNetwork {
                 double[] finalPolyYs = payload.polyYs();
 
                 if (cfg.spcMode) {
-                    List<WorldCanvasData.County> allCounties = WorldCanvasData.getCountiesSnapshot();
-                    Set<String> validIds = new HashSet<>();
-                    for (WorldCanvasData.County c : allCounties) {
-                        validIds.add(c.id);
-                    }
-                    List<String> chosenIds = new ArrayList<>();
-                    if (payload.selectedCountyIds() != null) {
-                        for (String id : payload.selectedCountyIds()) {
-                            if (validIds.contains(id) && !chosenIds.contains(id)) {
-                                chosenIds.add(id);
+                    boolean isPolygonCyclone = (payload.productType() == 14 || payload.productType() == 15);
+                    if (isPolygonCyclone) {
+                        if (finalPolyXs == null || finalPolyYs == null || Math.min(finalPolyXs.length, finalPolyYs.length) < 3) {
+                            sender.sendSystemMessage(Component.literal(
+                                    "§c[AWIPS] Please place at least 3 polygon vertices for the Tropical/Hurricane product."
+                            ));
+                            return;
+                        }
+                        allowedCounties = List.of();
+                    } else {
+                        List<WorldCanvasData.County> allCounties = WorldCanvasData.getCountiesSnapshot();
+                        Set<String> validIds = new HashSet<>();
+                        for (WorldCanvasData.County c : allCounties) {
+                            validIds.add(c.id);
+                        }
+                        List<String> chosenIds = new ArrayList<>();
+                        if (payload.selectedCountyIds() != null) {
+                            for (String id : payload.selectedCountyIds()) {
+                                if (validIds.contains(id) && !chosenIds.contains(id)) {
+                                    chosenIds.add(id);
+                                }
                             }
                         }
+                        if (chosenIds.isEmpty()) {
+                            sender.sendSystemMessage(Component.literal(
+                                    "§c[AWIPS] Please select at least one county for the SPC Watch."
+                            ));
+                            return;
+                        }
+                        allowedCounties = chosenIds;
                     }
-                    if (chosenIds.isEmpty()) {
-                        sender.sendSystemMessage(Component.literal(
-                                "§c[AWIPS] Please select at least one county for the SPC Watch."
-                        ));
-                        return;
-                    }
-                    allowedCounties = chosenIds;
                 } else {
                     if (cfg.selectedCountyIds == null || cfg.selectedCountyIds.isEmpty()) {
                         sender.sendSystemMessage(Component.literal(

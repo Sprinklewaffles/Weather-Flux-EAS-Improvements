@@ -14,6 +14,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
@@ -201,12 +203,32 @@ public class CaveUI extends Screen {
         return mode == BroadcasterAwipsData.MODE_WARN;
     }
 
+    private boolean isPointInAnyClientCounty(double wx, double wz) {
+        for (WorldCanvasData.County county : WorldMapTerrainCache.getClientCounties()) {
+            if (county.vertices.size() < 3) continue;
+            int n = county.vertices.size();
+            double[] cxs = new double[n];
+            double[] czs = new double[n];
+            for (int i = 0; i < n; i++) {
+                cxs[i] = county.vertices.get(i).x();
+                czs[i] = county.vertices.get(i).z();
+            }
+            if (ServerActiveWarnings.isPointInPolygon(wx, wz, cxs, czs)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private IssuedWarning findWarningAtWorld(double wx, double wz) {
         List<IssuedWarning> active = IssuedWarningsManager.getInstance().getActiveWarnings();
         IssuedWarning best = null;
         int bestPriority = Integer.MIN_VALUE;
         for (int i = 0; i < active.size(); i++) {
             IssuedWarning w = active.get(i);
+            if ((w.getProductType() == 14 || w.getProductType() == 15) && isPointInAnyClientCounty(wx, wz)) {
+                continue;
+            }
             if (ServerActiveWarnings.isPointInPolygon(wx, wz, w.getPolygonXs(), w.getPolygonYs())) {
                 int prio = w.getSelectionPriority();
                 if (prio >= bestPriority) {
@@ -355,7 +377,8 @@ public class CaveUI extends Screen {
             this.lastGisDataHash = 0;
         }
 
-        Set<String> watchCountyIds = this.warnGen.getSelectedWatchCountyIds();
+        Set<String> watchCountyIds = new java.util.HashSet<>(this.warnGen.getSelectedWatchCountyIds());
+        watchCountyIds.addAll(this.warnGen.getSelectedWfoCountyIds());
         int dataHash = counties.hashCode() * 31 + towns.hashCode();
         int watchHash = watchCountyIds.hashCode();
         boolean dirty = dataHash != this.lastGisDataHash
@@ -935,6 +958,23 @@ public class CaveUI extends Screen {
         mapZoom = Math.clamp(mapZoom * factor, 0.05, 16.0);
 
         return true;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (this.warnGen.warningTextKeyPressed(event.key(), event.scancode(), event.modifiers())) {
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        String s = event.codepointAsString();
+        if (!s.isEmpty() && this.warnGen.warningTextCharTyped(s.charAt(0), event.modifiers())) {
+            return true;
+        }
+        return super.charTyped(event);
     }
 
     @Override

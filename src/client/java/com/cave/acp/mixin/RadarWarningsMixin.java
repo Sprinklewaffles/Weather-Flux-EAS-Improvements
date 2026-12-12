@@ -90,6 +90,7 @@ public abstract class RadarWarningsMixin {
             }
         }
 
+        List<WorldCanvasData.County> allCounties = WorldMapTerrainCache.getClientCounties();
         List<IssuedWarning> active = IssuedWarningsManager.getInstance().getActiveWarnings();
         for (IssuedWarning w : active) {
             double[] xs = w.getPolygonXs();
@@ -100,6 +101,7 @@ public abstract class RadarWarningsMixin {
 
             int color = w.getWarningColor();
             boolean isWatch = w.isWatch();
+            boolean excludeCounties = (w.getProductType() == 14 || w.getProductType() == 15) && !allCounties.isEmpty();
 
             int segStart = 0;
             while (segStart < total) {
@@ -110,10 +112,10 @@ public abstract class RadarWarningsMixin {
                 int n = segEnd - segStart;
                 if (n >= 3) {
                     if (isWatch) {
-                        addTranslucentWatchFill(combined, xs, zs, segStart, n, color);
+                        addTranslucentWatchFill(combined, xs, zs, segStart, n, color, excludeCounties, allCounties);
                     }
 
-                    if (n == 4 && !isWatch) {
+                    if (n == 4 && !isWatch && !excludeCounties) {
                         combined.add(new RadarWarnings.WarnPoly(
                                 new double[]{xs[segStart], xs[segStart + 1], xs[segStart + 2], xs[segStart + 3]},
                                 new double[]{zs[segStart], zs[segStart + 1], zs[segStart + 2], zs[segStart + 3]},
@@ -127,7 +129,9 @@ public abstract class RadarWarningsMixin {
                             double x1 = xs[segStart + next];
                             double z1 = zs[segStart + next];
 
-                            if (isWatch) {
+                            if (excludeCounties) {
+                                addClippedEdgeOutsideCounties(combined, x0, z0, x1, z1, color, isWatch, allCounties);
+                            } else if (isWatch) {
                                 addDashedEdge(combined, x0, z0, x1, z1, color);
                             } else {
                                 combined.add(new RadarWarnings.WarnPoly(
@@ -215,8 +219,73 @@ public abstract class RadarWarningsMixin {
     }
 
     @Unique
+    private static void addClippedEdgeOutsideCounties(List<RadarWarnings.WarnPoly> out,
+                                                      double x0, double z0, double x1, double z1,
+                                                      int color, boolean isWatch,
+                                                      List<WorldCanvasData.County> counties) {
+        double dist = Math.hypot(x1 - x0, z1 - z0);
+        if (dist < 1.0) return;
+
+        int steps = Math.max(1, (int) Math.ceil(dist / 8.0));
+        boolean inRun = false;
+        double runX0 = 0, runZ0 = 0;
+
+        for (int s = 0; s <= steps; s++) {
+            double t = (double) s / steps;
+            double px = x0 + (x1 - x0) * t;
+            double pz = z0 + (z1 - z0) * t;
+            boolean insideCounty = isPointInAnyCounty(px, pz, counties);
+
+            if (!insideCounty) {
+                if (!inRun) {
+                    inRun = true;
+                    runX0 = px;
+                    runZ0 = pz;
+                }
+            } else if (inRun) {
+                double prevT = (double) (s - 1) / steps;
+                double endX = x0 + (x1 - x0) * prevT;
+                double endZ = z0 + (z1 - z0) * prevT;
+                emitEdgeSegment(out, runX0, runZ0, endX, endZ, color, isWatch);
+                inRun = false;
+            }
+        }
+
+        if (inRun) {
+            emitEdgeSegment(out, runX0, runZ0, x1, z1, color, isWatch);
+        }
+    }
+
+    @Unique
+    private static void emitEdgeSegment(List<RadarWarnings.WarnPoly> out,
+                                        double x0, double z0, double x1, double z1,
+                                        int color, boolean isWatch) {
+        if (Math.hypot(x1 - x0, z1 - z0) < 1.0) return;
+        if (isWatch) {
+            addDashedEdge(out, x0, z0, x1, z1, color);
+        } else {
+            out.add(new RadarWarnings.WarnPoly(
+                    new double[]{x0, x1, x1, x0},
+                    new double[]{z0, z1, z1, z0},
+                    color
+            ));
+        }
+    }
+
+    @Unique
+    private static boolean isPointInAnyCounty(double px, double pz, List<WorldCanvasData.County> counties) {
+        for (WorldCanvasData.County county : counties) {
+            if (county.vertices.size() >= 3 && pointInCountyVerts(px, pz, county.vertices)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Unique
     private static void addTranslucentWatchFill(List<RadarWarnings.WarnPoly> out,
-                                                double[] xs, double[] zs, int offset, int n, int baseColor) {
+                                                double[] xs, double[] zs, int offset, int n, int baseColor,
+                                                boolean excludeCounties, List<WorldCanvasData.County> counties) {
         double minZ = Double.POSITIVE_INFINITY;
         double maxZ = Double.NEGATIVE_INFINITY;
         for (int i = 0; i < n; i++) {
@@ -248,14 +317,58 @@ public abstract class RadarWarningsMixin {
             for (int i = 0; i + 1 < nodes.size(); i += 2) {
                 double x0 = nodes.get(i);
                 double x1 = nodes.get(i + 1);
-                if (x1 - x0 > 1.0) {
+                if (x1 - x0 <= 1.0) continue;
+
+                if (!excludeCounties) {
                     out.add(new RadarWarnings.WarnPoly(
                             new double[]{x0, x1, x1, x0},
                             new double[]{scanZ, scanZ, scanZ, scanZ},
                             fillArgb
                     ));
+                } else {
+                    addClippedScanlineOutsideCounties(out, x0, x1, scanZ, fillArgb, counties);
                 }
             }
+        }
+    }
+
+    @Unique
+    private static void addClippedScanlineOutsideCounties(List<RadarWarnings.WarnPoly> out,
+                                                          double x0, double x1, double scanZ, int fillArgb,
+                                                          List<WorldCanvasData.County> counties) {
+        double spanX = x1 - x0;
+        int steps = Math.max(1, (int) Math.ceil(spanX / 8.0));
+        boolean inRun = false;
+        double runStartX = x0;
+
+        for (int s = 0; s <= steps; s++) {
+            double px = x0 + (spanX * s) / steps;
+            boolean insideCounty = isPointInAnyCounty(px, scanZ, counties);
+
+            if (!insideCounty) {
+                if (!inRun) {
+                    inRun = true;
+                    runStartX = px;
+                }
+            } else if (inRun) {
+                double endX = x0 + (spanX * (s - 1)) / steps;
+                if (endX - runStartX > 1.0) {
+                    out.add(new RadarWarnings.WarnPoly(
+                            new double[]{runStartX, endX, endX, runStartX},
+                            new double[]{scanZ, scanZ, scanZ, scanZ},
+                            fillArgb
+                    ));
+                }
+                inRun = false;
+            }
+        }
+
+        if (inRun && (x1 - runStartX > 1.0)) {
+            out.add(new RadarWarnings.WarnPoly(
+                    new double[]{runStartX, x1, x1, runStartX},
+                    new double[]{scanZ, scanZ, scanZ, scanZ},
+                    fillArgb
+            ));
         }
     }
 

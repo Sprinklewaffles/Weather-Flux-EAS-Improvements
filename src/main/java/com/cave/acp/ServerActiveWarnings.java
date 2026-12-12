@@ -340,7 +340,29 @@ public final class ServerActiveWarnings {
         if (!isPointInPolygon(x, z, w.polyXs(), w.polyZs())) {
             return false;
         }
+        if (w.productType() == 14 || w.productType() == 15) {
+            return !isInsideAnyCounty(x, z);
+        }
         return isInsideAllowedCounties(x, z, w.allowedCountyIds());
+    }
+
+    public static boolean isInsideAnyCounty(double x, double z) {
+        for (WorldCanvasData.County county : WorldCanvasData.getCountiesSnapshot()) {
+            if (county.vertices.size() < 3) {
+                continue;
+            }
+            int n = county.vertices.size();
+            double[] cxs = new double[n];
+            double[] czs = new double[n];
+            for (int i = 0; i < n; i++) {
+                cxs[i] = county.vertices.get(i).x();
+                czs[i] = county.vertices.get(i).z();
+            }
+            if (isPointInPolygon(x, z, cxs, czs)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean isInsideAllowedCounties(double x, double z, Collection<String> allowedCountyIds) {

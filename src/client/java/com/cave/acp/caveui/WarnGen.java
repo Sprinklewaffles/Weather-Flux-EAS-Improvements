@@ -138,6 +138,7 @@ public class WarnGen {
     private boolean warnedAreaVisible = true;
 
     private final Set<String> selectedWatchCountyIds = new LinkedHashSet<>();
+    private final Set<String> selectedWfoCountyIds = new LinkedHashSet<>();
 
     public enum CountyHatchOverride { AUTO, EXCLUDED, FORCE_FULL }
     private final Map<String, CountyHatchOverride> countyHatchOverrides = new LinkedHashMap<>();
@@ -197,8 +198,7 @@ public class WarnGen {
 
     public boolean isCountyBasedProduct() {
         if (isSpcWatchMode()) return !isSpcCycloneMode();
-        int active = getActiveWfoProduct();
-        return active == 4 || active == 6 || active == 7 || active == 8 || active == 9;
+        return isWfoCycloneMode();
     }
 
     public void beginEditingWarning(IssuedWarning w, String serverId) {
@@ -236,6 +236,14 @@ public class WarnGen {
             this.selectedWinterLevel = (w.getWfAlertCode() == 2) ? 1 : 0;
             if (prod == 8 || prod == 9) {
                 this.selectedCycloneCat = Math.max(0, Math.min(5, w.getWfAlertCode()));
+                this.selectedWfoCountyIds.clear();
+                for (WorldCanvasData.County c : WorldMapTerrainCache.getJurisdictionalCounties()) {
+                    if (c.vertices.size() >= 3 && polygonIntersectsCounty(
+                            w.getPolygonXs(), w.getPolygonYs(),
+                            Math.min(w.getPolygonXs().length, w.getPolygonYs().length), c.vertices)) {
+                        this.selectedWfoCountyIds.add(c.id);
+                    }
+                }
             }
         } else {
             this.selectedProduct = Math.max(0, Math.min(3, prod));
@@ -273,7 +281,7 @@ public class WarnGen {
 
         double[] xs = w.getPolygonXs();
         double[] ys = w.getPolygonYs();
-        if ((!isSpcWatchMode() || isSpcCycloneMode()) && xs != null && ys != null) {
+        if ((!isSpcWatchMode() || isSpcCycloneMode()) && !isWfoCycloneMode() && xs != null && ys != null) {
             List<double[]> rawPts = new ArrayList<>();
             for (int i = 0; i < Math.min(xs.length, ys.length); i++) {
                 if (Double.isNaN(xs[i]) || Double.isNaN(ys[i])) break;
@@ -355,6 +363,16 @@ public class WarnGen {
         List<WorldCanvasData.County> cwaCounties = WorldMapTerrainCache.getJurisdictionalCounties();
         if (cwaCounties.isEmpty()) return List.of();
 
+        if (isWfoCycloneMode()) {
+            List<WorldCanvasData.County> result = new ArrayList<>();
+            for (WorldCanvasData.County c : cwaCounties) {
+                if (c.vertices.size() >= 3 && selectedWfoCountyIds.contains(c.id)) {
+                    result.add(c);
+                }
+            }
+            return result;
+        }
+
         List<WorldCanvasData.County> result = new ArrayList<>();
         for (WorldCanvasData.County c : cwaCounties) {
             if (c.vertices.size() < 3) continue;
@@ -375,6 +393,28 @@ public class WarnGen {
             }
         }
         return result;
+    }
+
+    public boolean toggleWfoCountyAt(double worldX, double worldZ) {
+        if (!isWfoCycloneMode() || !open) return false;
+        List<WorldCanvasData.County> cwaCounties = WorldMapTerrainCache.getJurisdictionalCounties();
+        for (int i = cwaCounties.size() - 1; i >= 0; i--) {
+            WorldCanvasData.County c = cwaCounties.get(i);
+            if (c.vertices.size() >= 3 && pointInCounty(worldX, worldZ, c.vertices)) {
+                if (!selectedWfoCountyIds.remove(c.id)) {
+                    selectedWfoCountyIds.add(c.id);
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public Set<String> getSelectedWfoCountyIds() {
+        if (!isWfoCycloneMode()) {
+            selectedWfoCountyIds.clear();
+        }
+        return Collections.unmodifiableSet(selectedWfoCountyIds);
     }
 
     public boolean toggleWarnCountyAt(double worldX, double worldZ) {
@@ -436,6 +476,34 @@ public class WarnGen {
     }
 
     public double[][] buildEffectivePolygon() {
+        if (isWfoCycloneMode()) {
+            List<WorldCanvasData.County> wfoCounties = getWarnedJurisdictionalCounties();
+            if (wfoCounties.isEmpty()) return null;
+            List<Double> xs = new ArrayList<>();
+            List<Double> zs = new ArrayList<>();
+            for (WorldCanvasData.County county : wfoCounties) {
+                if (county.vertices.size() < 3) continue;
+                if (!xs.isEmpty()) {
+                    xs.add(Double.NaN);
+                    zs.add(Double.NaN);
+                }
+                for (WorldCanvasData.Vertex v : county.vertices) {
+                    xs.add((double) v.x());
+                    zs.add((double) v.z());
+                }
+            }
+            if (xs.size() >= 3) {
+                double[] outX = new double[xs.size()];
+                double[] outZ = new double[zs.size()];
+                for (int i = 0; i < xs.size(); i++) {
+                    outX[i] = xs.get(i);
+                    outZ[i] = zs.get(i);
+                }
+                return new double[][]{outX, outZ};
+            }
+            return null;
+        }
+
         if (polyCreated && polyVertexCount >= 3) {
             if (isSpcCycloneMode()) {
                 return new double[][]{
@@ -656,7 +724,9 @@ public class WarnGen {
         return dispVelY;
     }
 
-    public boolean hasStatus() { return phase > 0 || open || !selectedWatchCountyIds.isEmpty() || polyCreated; }
+    public boolean hasStatus() {
+        return phase > 0 || open || !selectedWatchCountyIds.isEmpty() || !selectedWfoCountyIds.isEmpty() || polyCreated;
+    }
 
     public void toggleOpen() {
         open = !open;
@@ -706,6 +776,7 @@ public class WarnGen {
         dispActiveDotNumber = 1;
         polyCreated=false; polyVertexCount=0;
         selectedWatchCountyIds.clear();
+        selectedWfoCountyIds.clear();
         countyHatchOverrides.clear();
         draggingDotIdx=-1; draggingVertex=-1;
         freeDotX=0; freeDotY=0;
@@ -718,6 +789,9 @@ public class WarnGen {
     public void renderMapElements(GuiGraphics g, Font font) {
         if (isSpcCycloneMode()) {
             renderCyclonePolygonAndCursor(g, font);
+            return;
+        }
+        if (isWfoCycloneMode()) {
             return;
         }
         boolean showDot = !isSpcWatchMode();
@@ -1277,6 +1351,13 @@ public class WarnGen {
             cy += fh(font) + 2;
             sep(g, ox, cy);
             return cy + 4;
+        }
+        if (isWfoCycloneMode()) {
+            g.drawString(font, "Right-click Jurisdiction Counties to Add/Remove", cx, cy, TEXT_GRAY, false);
+            cy += fh(font);
+            g.drawString(font, "Selected Warning Counties: " + selectedWfoCountyIds.size(), cx, cy, PANEL_TITLE, false);
+            cy += fh(font) + 2;
+            return cy;
         }
         g.drawString(font, "Move Centroid to Storm", cx, cy, TEXT_GRAY, false);
         cy += fh(font);
@@ -1985,6 +2066,13 @@ public class WarnGen {
         if (inRect(screenX,screenY,btnNextX, btnNextY, btnNextW, btnNextH))  { nextFrame();  return true; }
         if (inRect(screenX,screenY,btnLastX, btnLastY, btnLastW, btnLastH))  { lastFrame();  return true; }
 
+        if (button == 1 && isWfoCycloneMode() && open && screenY >= mapAreaY) {
+            boolean insideOpenPanel = hitPanel(screenX, screenY, 0, 0, panelW, panelH);
+            if (!insideOpenPanel && toggleWfoCountyAt(worldX, worldY)) {
+                return true;
+            }
+        }
+
         if (button == 1 && isSpcCycloneMode() && open && screenY >= mapAreaY) {
             boolean insideOpenPanel = hitPanel(screenX, screenY, 0, 0, panelW, panelH);
             if (!insideOpenPanel) {
@@ -2302,7 +2390,7 @@ public class WarnGen {
         }
 
         double hitRadius = 15 / radarZoom;
-        boolean canDragDot = !isSpcWatchMode();
+        boolean canDragDot = !isSpcWatchMode() && !isWfoCycloneMode();
         if (canDragDot && (open || phase >= 1) && selectedEditMode != 0
                 && Math.abs(worldX - activeDotX()) <= hitRadius
                 && Math.abs(worldY - activeDotY()) <= hitRadius) {
