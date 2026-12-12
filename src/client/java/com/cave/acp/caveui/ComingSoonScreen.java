@@ -26,7 +26,6 @@ public class ComingSoonScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
 
-        // Dark translucent background (no blur).
         graphics.fill(0, 0, width, height, 0x99000000);
 
         Font font = this.font;
