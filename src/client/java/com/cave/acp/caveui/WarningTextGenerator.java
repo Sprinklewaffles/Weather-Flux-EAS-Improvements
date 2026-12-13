@@ -24,8 +24,16 @@ public class WarningTextGenerator {
         this.warnGen = warnGen;
     }
 
+    private boolean isTornadoEmergency() {
+        return warnGen.getActiveWfoProduct() == 0 && warnGen.selectedTorType == 3;
+    }
+
+    private boolean isTornadoPds() {
+        return warnGen.getActiveWfoProduct() == 0 && warnGen.selectedTorType == 2;
+    }
+
     private boolean isTornadoConfirmed() {
-        return warnGen.getActiveWfoProduct() == 0 && warnGen.selectedBasis >= 2;
+        return warnGen.getActiveWfoProduct() == 0 && (warnGen.selectedBasis >= 2 || isTornadoEmergency());
     }
 
     private int getSvrDamageTier() {
@@ -172,6 +180,11 @@ public class WarningTextGenerator {
 
         String spcOffice = resolveSpcOfficeName();
         String spcOfficeUpper = spcOffice.toUpperCase(Locale.ROOT);
+        String lettersOnly = spcOfficeUpper.replaceAll("[^A-Z]", "");
+        String spcOffice3 = lettersOnly.length() >= 3
+                ? lettersOnly.substring(0, 3)
+                : (lettersOnly + "XXX").substring(0, 3);
+        String spcOffice4 = "K" + spcOffice3;
 
         String baseWatchName = getSpcBaseWatchName();
         boolean isPds = (warnGen.selectedProduct <= 3 && warnGen.selectedWatchType == 1);
@@ -222,7 +235,7 @@ public class WarningTextGenerator {
         StringBuilder sb = new StringBuilder();
 
         sb.append(String.format("%03d\n", 300 + (watchNum % 99)));
-        sb.append(wmoHeader).append(" KWNS ").append(wmoTimestamp).append("\n");
+        sb.append(wmoHeader).append(" ").append(spcOffice4).append(" ").append(wmoTimestamp).append("\n");
         sb.append(awipsPil).append("\n");
         sb.append("SPC WW ").append(wmoTimestamp).append("\n");
         sb.append(sameCodes).append("\n\n");
@@ -262,7 +275,7 @@ public class WarningTextGenerator {
         sb.append("\n");
 
         sb.append(wrapParagraph(buildSpcSummaryLine(), 66)).append("\n\n");
-        sb.append(wrapParagraph(buildSpcAreaAxisLine(impactedCounties, baseWatchName, selDigit), 66)).append("\n\n");
+        sb.append(wrapParagraph(buildSpcAreaAxisLine(impactedCounties, baseWatchName, selDigit, spcOffice4), 66)).append("\n\n");
 
         sb.append("PRECAUTIONARY/PREPAREDNESS ACTIONS...\n\n");
         sb.append(wrapParagraph(buildSpcRememberBlock(baseWatchName), 66)).append("\n\n");
@@ -288,7 +301,7 @@ public class WarningTextGenerator {
 
         sb.append("--- --- --- --- ---\n\n");
         sb.append(String.format("%03d\n", 100 + (watchNum % 99)));
-        sb.append("WOUS64 KWNS ").append(wmoTimestamp).append("\n");
+        sb.append("WOUS64 ").append(spcOffice4).append(" ").append(wmoTimestamp).append("\n");
         sb.append("WOU").append(selDigit).append("\n\n");
         sb.append(upperWatchName).append(" OUTLINE UPDATE FOR WT ").append(watchNum).append("\n");
         sb.append("NWS STORM PREDICTION CENTER ").append(spcOfficeUpper).append("\n");
@@ -297,7 +310,7 @@ public class WarningTextGenerator {
                 .append(endClockStr.toUpperCase(Locale.ROOT)).append(" FOR THE\n");
         sb.append(" FOLLOWING LOCATIONS\n\n");
         sb.append(sameCodes).append("\n");
-        sb.append(String.format("/O.NEW.KWNS.%s.%s.%04d.%s-%s/\n\n", vtecPhenomena, vtecSig, watchNum, vtecStart, vtecEnd));
+        sb.append(String.format("/O.NEW.%s.%s.%s.%04d.%s-%s/\n\n", spcOffice4, vtecPhenomena, vtecSig, watchNum, vtecStart, vtecEnd));
 
         sb.append("OW\n");
         sb.append(".    ").append(spcOfficeUpper).append(" COUNTIES INCLUDED ARE\n\n");
@@ -421,7 +434,7 @@ public class WarningTextGenerator {
         return "SUMMARY...A strengthening tropical cyclone will produce hazardous marine conditions, storm surge inundation, and destructive winds along the coast and offshore waters.";
     }
 
-    private String buildSpcAreaAxisLine(List<WorldCanvasData.County> impactedCounties, String baseWatchName, int selDigit) {
+    private String buildSpcAreaAxisLine(List<WorldCanvasData.County> impactedCounties, String baseWatchName, int selDigit, String office4) {
         String lowerWatch = baseWatchName.toLowerCase(Locale.ROOT);
         if (impactedCounties.size() >= 2) {
             WorldCanvasData.County first = impactedCounties.get(0);
@@ -433,7 +446,7 @@ public class WarningTextGenerator {
             String ref2 = findNearestTownAxisRef(c2[0], c2[1], last.name);
             return "The " + lowerWatch + " area is approximately along and " + halfWidthBlocks
                     + " blocks north and south of a line from " + ref1 + " to " + ref2
-                    + ". For a complete depiction of the watch see the associated watch outline update (WOUS64 KWNS WOU"
+                    + ". For a complete depiction of the watch see the associated watch outline update (WOUS64 " + office4 + " WOU"
                     + selDigit + ").";
         }
         if (impactedCounties.size() == 1) {
@@ -441,14 +454,14 @@ public class WarningTextGenerator {
             double[] c = countyCentroid(only);
             String ref = findNearestTownAxisRef(c[0], c[1], only.name);
             return "The " + lowerWatch + " area encompasses " + only.name.trim() + " centered "
-                    + ref + ". For a complete depiction of the watch see the associated watch outline update (WOUS64 KWNS WOU"
+                    + ref + ". For a complete depiction of the watch see the associated watch outline update (WOUS64 " + office4 + " WOU"
                     + selDigit + ").";
         }
         int sx = (int) Math.round(warnGen.getCurrentStormX());
         int sz = (int) Math.round(warnGen.getCurrentStormZ());
         String ref = findNearestTownAxisRef(sx, sz, null);
         return "The " + lowerWatch + " area encompasses the designated sector centered "
-                + ref + ". For a complete depiction of the watch see the associated watch outline update (WOUS64 KWNS WOU"
+                + ref + ". For a complete depiction of the watch see the associated watch outline update (WOUS64 " + office4 + " WOU"
                 + selDigit + ").";
     }
 
@@ -764,7 +777,13 @@ public class WarningTextGenerator {
         String title = getProductName();
         int activeProd = warnGen.getActiveWfoProduct();
         int svrTier = getSvrDamageTier();
-        if (activeProd == 1) {
+        if (activeProd == 0) {
+            if (isTornadoEmergency()) {
+                return "* Tornado Warning for...\n  ...TORNADO EMERGENCY FOR THE WARNED AREA...";
+            } else if (isTornadoPds()) {
+                title = "Particularly Dangerous Situation " + title;
+            }
+        } else if (activeProd == 1) {
             if (svrTier == 2) {
                 title = "Destructive " + title;
             } else if (svrTier == 1) {
@@ -867,9 +886,19 @@ public class WarningTextGenerator {
         String timeStr = formatExpirationClock(0);
 
         String hazardDesc = switch (warnGen.getActiveWfoProduct()) {
-            case 0 -> isTornadoConfirmed()
-                    ? "a confirmed tornado"
-                    : "a severe thunderstorm capable of producing a tornado";
+            case 0 -> {
+                if (isTornadoEmergency()) {
+                    yield "a confirmed large and extremely dangerous tornado";
+                } else if (isTornadoPds()) {
+                    yield isTornadoConfirmed()
+                            ? "a confirmed large and destructive tornado"
+                            : "a severe thunderstorm capable of producing a large and destructive tornado";
+                } else {
+                    yield isTornadoConfirmed()
+                            ? "a confirmed tornado"
+                            : "a severe thunderstorm capable of producing a tornado";
+                }
+            }
             case 1 -> "a severe thunderstorm";
             case 2 -> "a strong thunderstorm";
             case 3 -> "heavy rain producing flash flooding";
@@ -1056,7 +1085,13 @@ public class WarningTextGenerator {
         List<String> hazards = new ArrayList<>();
 
         if (activeProd == 0) {
-            hazards.add("tornado");
+            if (isTornadoEmergency()) {
+                hazards.add("THIS IS A TORNADO EMERGENCY. A confirmed large and extremely dangerous tornado");
+            } else if (isTornadoPds()) {
+                hazards.add("THIS IS A PARTICULARLY DANGEROUS SITUATION. Damaging tornado");
+            } else {
+                hazards.add("tornado");
+            }
             if (warnGen.selectedHail > 0) {
                 hazards.add(getHailSize(warnGen.selectedHail));
             }
@@ -1090,8 +1125,20 @@ public class WarningTextGenerator {
 
         int svrTier = getSvrDamageTier();
         if (activeProd == 0) {
-            sb.append("\n  IMPACT...Flying debris will be dangerous to those caught without\n")
-                    .append("           shelter. Structures, crops, and trees will be damaged or destroyed.");
+            if (isTornadoEmergency()) {
+                sb.append("\n  IMPACT...You are in a life-threatening situation. Flying debris may be\n")
+                        .append("           deadly to those caught without shelter. Mobile homes will be\n")
+                        .append("           destroyed. Considerable damage to homes, businesses, and\n")
+                        .append("           vehicles is likely and complete destruction is possible.");
+            } else if (isTornadoPds()) {
+                sb.append("\n  IMPACT...You are in a life-threatening situation. Flying debris will be\n")
+                        .append("           dangerous to those caught without shelter. Mobile homes will be\n")
+                        .append("           destroyed. Considerable damage to homes, businesses, and\n")
+                        .append("           vehicles is likely.");
+            } else {
+                sb.append("\n  IMPACT...Flying debris will be dangerous to those caught without\n")
+                        .append("           shelter. Structures, crops, and trees will be damaged or destroyed.");
+            }
         } else if (svrTier == 2) {
             if (warnGen.selectedWind >= 3 && warnGen.selectedHail >= 8) {
                 sb.append("\n  IMPACT...People and animals outdoors will be severely injured. Expect shattered\n")
@@ -1309,11 +1356,13 @@ public class WarningTextGenerator {
 
     private String getTornadoWarningCTAs() {
         List<String> ctas = new ArrayList<>();
-        ctas.add("Move quickly to a safe shelter such as an interior room...a basement...or an underground shelter.");
+        if (isTornadoEmergency() || warnGen.torselectedCTAs == 0) {
+            ctas.add("To repeat, a large, extremely dangerous and potentially deadly tornado is on the ground. To protect your life, TAKE COVER NOW! Move to a basement or an interior room on the lowest floor of a sturdy building. Avoid windows. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris.");
+        } else {
+            ctas.add("Move quickly to a safe shelter such as an interior room...a basement...or an underground shelter.");
+        }
 
-        if (warnGen.torselectedCTAs == 0) {
-            ctas.add("This is a TORNADO EMERGENCY situation. Seek shelter immediately!");
-        } else if (warnGen.torselectedCTAs == 2) {
+        if (warnGen.torselectedCTAs == 2) {
             ctas.add("Light structures will not provide adequate shelter from this tornado. Move to the nearest sturdy building and enter an interior room on the lowest floor.");
         } else if (warnGen.torselectedCTAs == 3) {
             ctas.add("Move to an interior room on the lowest floor of a sturdy building. Avoid windows.");
@@ -1422,7 +1471,12 @@ public class WarningTextGenerator {
 
         int activeProd = warnGen.getActiveWfoProduct();
         if (activeProd == 0) {
-            sb.append(isTornadoConfirmed() ? "TORNADO...CONFIRMED\n" : "TORNADO...RADAR INDICATED\n");
+            sb.append(isTornadoConfirmed() ? "TORNADO...OBSERVED\n" : "TORNADO...RADAR INDICATED\n");
+            if (isTornadoEmergency()) {
+                sb.append("TORNADO DAMAGE THREAT...CATASTROPHIC\n");
+            } else if (isTornadoPds()) {
+                sb.append("TORNADO DAMAGE THREAT...CONSIDERABLE\n");
+            }
         } else if (activeProd == 1) {
             int svrTier = getSvrDamageTier();
             if (svrTier == 2) {
