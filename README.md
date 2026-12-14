@@ -30,8 +30,14 @@ A Minecraft mod adding improvements to Weather Flux's EAS System.
 `/eas-improvements county edit <name> coordinates <coordinates>` - Edit the vertices of a county\
 `/eas-improvements county edit <name> name <newName>` - Change the name of a county
 
-`/eas-improvements spc {player}` - Assign SPC permission to a player\
-`/eas-improvements spc {player} revoke` - Revoke SPC permission from a player
+`/eas-improvements spc <player>` - Assign SPC permission to a player\
+`/eas-improvements spc <player> revoke` - Revoke SPC permission from a player
+
+`/eas-improvements wfo <player> <level>` - edits WFO perms depending on the level\
+Level 0 (Revoke): No WFO permissions."\
+Level 1: Permission to issue standard warnings."\
+Level 2: Everything in Level 1 + permission to issue custom SPS text warnings."\
+Level 3: Everything in Level 2 + permission to place, edit, and manage a WFO broadcaster, and assign other players Level 1 WFO permissions.
 
 `/eas-improvements config` - Opens config
 
