@@ -179,12 +179,27 @@ public final class CaveRadarRenderer {
         int maxRad = Math.max(radX, radY);
 
         for (RadarWarnings.WarnPoly wp : RadarWarnings.get(ClientWeatherState.cells(), ClientWeatherState.tornadoes, ClientWeatherState.windDir, now)) {
+            double[] wxs = wp.xs();
+            double[] wzs = wp.zs();
+
+            if (wxs[1] == wxs[2] && wzs[1] == wzs[2] && wxs[0] == wxs[3] && wzs[0] == wzs[3]) {
+                float sx0 = (float) ((wxs[0] - centerX) * scale);
+                float sy0 = (float) ((wzs[0] - centerZ) * scale);
+                float sx1 = (float) ((wxs[1] - centerX) * scale);
+                float sy1 = (float) ((wzs[1] - centerZ) * scale);
+                float[] c = RadarWarnings.clip(sx0, sy0, sx1, sy1, -maxRad, maxRad);
+                if (c != null) {
+                    drawLine(g, cx + c[0], cy + c[1], cx + c[2], cy + c[3], 2.0f, wp.argb());
+                }
+                continue;
+            }
+
             float[] sx = new float[4];
             float[] sy = new float[4];
 
             for (int k = 0; k < 4; ++k) {
-                sx[k] = (float) ((wp.xs()[k] - centerX) * scale);
-                sy[k] = (float) ((wp.zs()[k] - centerZ) * scale);
+                sx[k] = (float) ((wxs[k] - centerX) * scale);
+                sy[k] = (float) ((wzs[k] - centerZ) * scale);
             }
 
             for (int k = 0; k < 4; ++k) {

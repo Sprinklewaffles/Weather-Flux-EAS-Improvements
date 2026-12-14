@@ -374,12 +374,16 @@ public final class BroadcasterAwipsNetwork {
             BlockPos pos,
             boolean spcMode,
             boolean canToggleSpc,
+            int wfoLevel,
             String jurisName,
             List<String> selectedCountyIds,
             int autoWarnGenMode,
             List<String> suppressedCountyIds,
             boolean spcAutoWatchSuppressed,
-            List<BroadcasterAwipsData.BoundTerminal> terminals
+            List<BroadcasterAwipsData.BoundTerminal> terminals,
+            Map<String, String> claimedCounties,
+            List<String> takenWfoNames,
+            List<String> takenWfoCodes
     ) implements CustomPacketPayload {
         public static final Type<SyncBroadcasterAwipsPayload> TYPE =
                 new Type<>(AwipsCavePlugin.id("sync_broadcaster_awips"));
@@ -390,6 +394,7 @@ public final class BroadcasterAwipsNetwork {
                             buf.writeBlockPos(p.pos);
                             buf.writeBoolean(p.spcMode);
                             buf.writeBoolean(p.canToggleSpc);
+                            buf.writeInt(p.wfoLevel);
                             buf.writeUtf(p.jurisName);
                             buf.writeInt(p.selectedCountyIds.size());
                             for (String id : p.selectedCountyIds) {
@@ -413,11 +418,28 @@ public final class BroadcasterAwipsNetwork {
                                 buf.writeInt(t.permissionMode());
                                 buf.writeBoolean(t.receiveLiveRadar());
                             }
+                            Map<String, String> claimed = p.claimedCounties != null ? p.claimedCounties : Map.of();
+                            buf.writeInt(claimed.size());
+                            for (Map.Entry<String, String> entry : claimed.entrySet()) {
+                                buf.writeUtf(entry.getKey());
+                                buf.writeUtf(entry.getValue());
+                            }
+                            List<String> names = p.takenWfoNames != null ? p.takenWfoNames : List.of();
+                            buf.writeInt(names.size());
+                            for (String n : names) {
+                                buf.writeUtf(n);
+                            }
+                            List<String> codes = p.takenWfoCodes != null ? p.takenWfoCodes : List.of();
+                            buf.writeInt(codes.size());
+                            for (String c : codes) {
+                                buf.writeUtf(c);
+                            }
                         },
                         buf -> {
                             BlockPos pos = buf.readBlockPos();
                             boolean spcMode = buf.readBoolean();
                             boolean canToggleSpc = buf.readBoolean();
+                            int wfoLevel = buf.readInt();
                             String jurisName = buf.readUtf();
                             int countyCount = buf.readInt();
                             List<String> countyIds = new ArrayList<>(countyCount);
@@ -441,8 +463,35 @@ public final class BroadcasterAwipsNetwork {
                                 boolean radar = buf.readBoolean();
                                 list.add(new BroadcasterAwipsData.BoundTerminal(uuid, name, laptopPos, permissionMode, radar));
                             }
+                            int claimedCount = buf.readInt();
+                            Map<String, String> claimedMap = new LinkedHashMap<>(claimedCount);
+                            for (int i = 0; i < claimedCount; i++) {
+                                claimedMap.put(buf.readUtf(), buf.readUtf());
+                            }
+                            int nameCount = buf.readInt();
+                            List<String> takenNames = new ArrayList<>(nameCount);
+                            for (int i = 0; i < nameCount; i++) {
+                                takenNames.add(buf.readUtf());
+                            }
+                            int codeCount = buf.readInt();
+                            List<String> takenCodes = new ArrayList<>(codeCount);
+                            for (int i = 0; i < codeCount; i++) {
+                                takenCodes.add(buf.readUtf());
+                            }
                             return new SyncBroadcasterAwipsPayload(
-                                    pos, spcMode, canToggleSpc, jurisName, countyIds, autoWarnGenMode, suppressedIds, spcWatchSuppressed, list
+                                    pos,
+                                    spcMode,
+                                    canToggleSpc,
+                                    wfoLevel,
+                                    jurisName,
+                                    countyIds,
+                                    autoWarnGenMode,
+                                    suppressedIds,
+                                    spcWatchSuppressed,
+                                    list,
+                                    claimedMap,
+                                    takenNames,
+                                    takenCodes
                             );
                         }
                 );
@@ -691,6 +740,11 @@ public final class BroadcasterAwipsNetwork {
                 WorldCanvasData.getTownsSnapshot()
         ));
         boolean canToggleSpc = BroadcasterAwipsData.hasSpcRole(player.getUUID());
+        int wfoLevel = BroadcasterAwipsData.getWfoLevel(player.getUUID());
+        Map<String, String> claimedCounties = BroadcasterAwipsData.getClaimedCountiesExcluding(pos);
+        List<String> takenNames = BroadcasterAwipsData.getTakenWfoBaseNamesExcluding(pos);
+        List<String> takenCodes = BroadcasterAwipsData.getTakenWfoCodesExcluding(pos);
+
         if (pos != null && !pos.equals(BlockPos.ZERO)) {
             BroadcasterAwipsData.BroadcasterConfig cfg = BroadcasterAwipsData.getOrCreate(pos);
             String effectiveName = BroadcasterAwipsData.getEffectiveBroadcasterName(pos);
@@ -698,24 +752,32 @@ public final class BroadcasterAwipsNetwork {
                     pos,
                     cfg.spcMode,
                     canToggleSpc,
+                    wfoLevel,
                     effectiveName,
                     List.copyOf(cfg.selectedCountyIds),
                     cfg.autoWarnGenMode,
                     suppressedCounties,
                     spcWatchSuppressed,
-                    List.copyOf(cfg.terminals)
+                    List.copyOf(cfg.terminals),
+                    claimedCounties,
+                    takenNames,
+                    takenCodes
             ));
         } else {
             ServerPlayNetworking.send(player, new SyncBroadcasterAwipsPayload(
                     BlockPos.ZERO,
                     false,
                     canToggleSpc,
+                    wfoLevel,
                     "",
                     List.of(),
                     BroadcasterAwipsData.AUTO_WARN_ON,
                     suppressedCounties,
                     spcWatchSuppressed,
-                    List.of()
+                    List.of(),
+                    claimedCounties,
+                    takenNames,
+                    takenCodes
             ));
         }
     }
@@ -1007,6 +1069,15 @@ public final class BroadcasterAwipsNetwork {
                 BroadcasterAwipsData.BroadcasterConfig cfg = BroadcasterAwipsData.getOrCreate(payload.pos());
                 boolean hasSpcRole = BroadcasterAwipsData.hasSpcRole(player.getUUID());
 
+                if (!cfg.spcMode && payload.actionType() != 3) {
+                    if (!BroadcasterAwipsData.canPlayerManageWfoBroadcaster(player.getUUID())) {
+                        player.sendSystemMessage(Component.literal(
+                                "§c[AWIPS] You need WFO Level 3 permission to edit or manage a WFO broadcaster."
+                        ));
+                        sendSyncToPlayer(player, payload.pos());
+                        return;
+                    }
+                }
                 if ((cfg.spcMode || payload.actionType() == 3) && !hasSpcRole) {
                     player.sendSystemMessage(Component.literal(
                             "§c[AWIPS] You do not have the SPC role required to modify or toggle an SPC broadcaster."
@@ -1016,13 +1087,16 @@ public final class BroadcasterAwipsNetwork {
                 }
 
                 if (payload.actionType() == 0) {
-                    BroadcasterAwipsData.updateJurisSettings(
+                    String err = BroadcasterAwipsData.updateJurisSettings(
                             player.level(),
                             payload.pos(),
                             payload.jurisName(),
                             payload.selectedCountyIds(),
                             payload.autoWarnGenMode()
                     );
+                    if (err != null) {
+                        player.sendSystemMessage(Component.literal("§c[AWIPS] " + err));
+                    }
                 } else if (payload.actionType() == 1) {
                     BroadcasterAwipsData.toggleTerminalPermissionMode(payload.pos(), payload.terminalIndex());
                 } else if (payload.actionType() == 2) {
@@ -1070,6 +1144,19 @@ public final class BroadcasterAwipsNetwork {
                 }
 
                 BroadcasterAwipsData.BroadcasterConfig cfg = BroadcasterAwipsData.getOrCreate(targetPos);
+                int wfoLevel = BroadcasterAwipsData.getWfoLevel(sender.getUUID());
+                if (!cfg.spcMode && wfoLevel < BroadcasterAwipsData.WFO_LEVEL_WARN) {
+                    sender.sendSystemMessage(Component.literal(
+                            "§c[AWIPS] You need WFO Level 1 permission to issue warnings."
+                    ));
+                    return;
+                }
+                if (!cfg.spcMode && payload.productType() == 2 && wfoLevel < BroadcasterAwipsData.WFO_LEVEL_CUSTOM_SPS) {
+                    sender.sendSystemMessage(Component.literal(
+                            "§c[AWIPS] You need WFO Level 2 permission to issue custom Special Weather Statements."
+                    ));
+                    return;
+                }
                 int mode = BroadcasterAwipsData.getPlayerPermissionMode(targetPos, sender.getUUID());
                 boolean isWatchProduct = payload.productType() >= 10;
 

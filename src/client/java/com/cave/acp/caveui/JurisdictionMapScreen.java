@@ -1,6 +1,8 @@
 package com.cave.acp.caveui;
 
 import com.cave.acp.AwipsCavePlugin;
+import com.cave.acp.BroadcasterAwipsClientNetwork;
+import com.cave.acp.BroadcasterAwipsData;
 import com.cave.acp.WorldCanvasData;
 import com.cave.acp.network.BroadcasterAwipsNetwork.BroadcasterAwipsActionPayload;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -21,6 +23,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 public class JurisdictionMapScreen extends Screen {
@@ -34,9 +38,12 @@ public class JurisdictionMapScreen extends Screen {
     private final int autoWarnGenMode;
 
     private String jurisName;
+    private String wfoCode = "";
     private final Set<String> selectedCountyIds = new LinkedHashSet<>();
 
     private EditBox nameBox;
+    private EditBox wfoCodeBox;
+    private Button saveBtn;
 
     private static final int MAP_CHUNKS = 256;
     private static final Identifier MAP_TEX_ID = AwipsCavePlugin.id("jurisdiction_fixed_map_tex");
@@ -62,16 +69,51 @@ public class JurisdictionMapScreen extends Screen {
         this.broadcasterPos = broadcasterPos;
         this.anchorChunkX = broadcasterPos.getX() >> 4;
         this.anchorChunkZ = broadcasterPos.getZ() >> 4;
-        this.jurisName = jurisName;
+        String rawName = jurisName != null ? jurisName : "Local NWS Office";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*?)\\s*\\[K([A-Za-z]{3})\\]\\s*$").matcher(rawName);
+        if (m.matches()) {
+            this.jurisName = m.group(1).trim();
+            this.wfoCode = m.group(2).toUpperCase(Locale.ROOT);
+        } else {
+            this.jurisName = rawName;
+            this.wfoCode = "";
+        }
         if (initialSelectedCountyIds != null) {
             this.selectedCountyIds.addAll(initialSelectedCountyIds);
         }
         this.autoWarnGenMode = autoWarnGenMode;
     }
 
+    private String getValidationError() {
+        String cleanBase = (this.jurisName == null || this.jurisName.isBlank())
+                ? "Local NWS Office"
+                : this.jurisName.trim();
+        for (String existingName : BroadcasterAwipsClientNetwork.getTakenWfoNames()) {
+            if (existingName.equalsIgnoreCase(cleanBase)) {
+                return "Name \"" + existingName + "\" is already used by another WFO";
+            }
+        }
+        if (this.wfoCode != null && !this.wfoCode.isEmpty()) {
+            for (String existingCode : BroadcasterAwipsClientNetwork.getTakenWfoCodes()) {
+                if (existingCode.equalsIgnoreCase(this.wfoCode)) {
+                    return "Callsign K" + existingCode + " is already used by another WFO";
+                }
+            }
+        }
+        return null;
+    }
+
+    private void updateSaveButtonState() {
+        if (this.saveBtn == null) return;
+        boolean canManageWfo = BroadcasterAwipsClientNetwork.hasWfoLevel(BroadcasterAwipsData.WFO_LEVEL_MANAGER);
+        this.saveBtn.active = canManageWfo && (getValidationError() == null);
+    }
+
     @Override
     protected void init() {
         super.init();
+
+        boolean canManageWfo = BroadcasterAwipsClientNetwork.hasWfoLevel(BroadcasterAwipsData.WFO_LEVEL_MANAGER);
 
         if (this.minecraft != null && this.mapTexture == null) {
             this.mapTexture = new DynamicTexture(() -> "JurisdictionFixedMap", MAP_CHUNKS, MAP_CHUNKS, false);
@@ -79,48 +121,80 @@ public class JurisdictionMapScreen extends Screen {
             this.lastCacheRevision = -1;
         }
 
-        this.nameBox = new EditBox(this.font, 10, 6, 140, 18, Component.literal("Jurisdiction Name"));
+        this.nameBox = new EditBox(this.font, 10, 6, 120, 18, Component.literal("Jurisdiction Name"));
         this.nameBox.setMaxLength(32);
         this.nameBox.setValue(this.jurisName);
-        this.nameBox.setResponder(val -> this.jurisName = val);
+        this.nameBox.setEditable(canManageWfo);
+        this.nameBox.setResponder(val -> {
+            this.jurisName = val;
+            updateSaveButtonState();
+        });
         this.addRenderableWidget(this.nameBox);
+
+        this.wfoCodeBox = new EditBox(this.font, 144, 6, 34, 18, Component.literal("WFO Code"));
+        this.wfoCodeBox.setMaxLength(3);
+        this.wfoCodeBox.setHint(Component.literal("XXX"));
+        this.wfoCodeBox.setValue(this.wfoCode);
+        this.wfoCodeBox.setEditable(canManageWfo);
+        this.wfoCodeBox.setResponder(val -> {
+            String cleaned = val.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]", "");
+            if (cleaned.length() > 3) cleaned = cleaned.substring(0, 3);
+            this.wfoCode = cleaned;
+            if (!val.equals(cleaned)) {
+                this.wfoCodeBox.setValue(cleaned);
+            }
+            updateSaveButtonState();
+        });
+        this.addRenderableWidget(this.wfoCodeBox);
 
         this.addRenderableWidget(Button.builder(Component.literal("Center"), b -> {
             this.camChunkX = 0.0;
             this.camChunkZ = 0.0;
-        }).bounds(156, 6, 50, 18).build());
+        }).bounds(184, 6, 48, 18).build());
 
-        this.addRenderableWidget(Button.builder(Component.literal("Clear"), b -> {
+        Button clearBtn = Button.builder(Component.literal("Clear"), b -> {
+            if (!BroadcasterAwipsClientNetwork.hasWfoLevel(BroadcasterAwipsData.WFO_LEVEL_MANAGER)) return;
             this.selectedCountyIds.clear();
-        }).bounds(210, 6, 44, 18).build());
+        }).bounds(236, 6, 42, 18).build();
+        clearBtn.active = canManageWfo;
+        this.addRenderableWidget(clearBtn);
 
-        this.addRenderableWidget(Button.builder(Component.literal("Save & Close"), b -> {
-            List<String> savedIds = new ArrayList<>(this.selectedCountyIds);
-            com.cave.acp.BroadcasterAwipsClientNetwork.applySync(
-                    new com.cave.acp.network.BroadcasterAwipsNetwork.SyncBroadcasterAwipsPayload(
-                            broadcasterPos,
-                            false,
-                            false,
-                            jurisName,
-                            List.copyOf(selectedCountyIds),
-                            autoWarnGenMode,
-                            List.copyOf(com.cave.acp.BroadcasterAwipsClientNetwork.getSuppressedCountyIds()),
-                            com.cave.acp.BroadcasterAwipsClientNetwork.isSpcAutoWatchSuppressed(),
-                            java.util.List.of()
-                    )
-            );
+        this.saveBtn = Button.builder(Component.literal("Save & Close"), b -> {
+            if (!BroadcasterAwipsClientNetwork.hasWfoLevel(BroadcasterAwipsData.WFO_LEVEL_MANAGER)) {
+                if (this.minecraft != null) {
+                    this.minecraft.setScreen(this.parent);
+                }
+                return;
+            }
+            if (getValidationError() != null) {
+                return;
+            }
+            Map<String, String> claimedElsewhere = BroadcasterAwipsClientNetwork.getClaimedCounties();
+            List<String> savedIds = new ArrayList<>();
+            for (String id : this.selectedCountyIds) {
+                if (!claimedElsewhere.containsKey(id)) {
+                    savedIds.add(id);
+                }
+            }
+            String cleanJuris = (this.jurisName == null || this.jurisName.isBlank()) ? "Local NWS Office" : this.jurisName.trim();
+            String encodedJuris = (this.wfoCode != null && this.wfoCode.length() == 3)
+                    ? cleanJuris + " [K" + this.wfoCode + "]"
+                    : cleanJuris;
+
             ClientPlayNetworking.send(new BroadcasterAwipsActionPayload(
                     this.broadcasterPos,
                     0,
                     -1,
-                    this.jurisName,
+                    encodedJuris,
                     savedIds,
                     this.autoWarnGenMode
             ));
             if (this.minecraft != null) {
                 this.minecraft.setScreen(this.parent);
             }
-        }).bounds(this.width - 146, 6, 84, 18).build());
+        }).bounds(this.width - 146, 6, 84, 18).build();
+        this.addRenderableWidget(this.saveBtn);
+        updateSaveButtonState();
 
         this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> {
             if (this.minecraft != null) {
@@ -215,6 +289,7 @@ public class JurisdictionMapScreen extends Screen {
 
         List<WorldCanvasData.County> allCounties = WorldMapTerrainCache.getClientCounties();
         List<WorldCanvasData.Town> allTowns = WorldMapTerrainCache.getClientTowns();
+        Map<String, String> claimedElsewhere = BroadcasterAwipsClientNetwork.getClaimedCounties();
 
         String hoveredCountyId = null;
         if (mouseY >= mapY) {
@@ -229,19 +304,40 @@ public class JurisdictionMapScreen extends Screen {
         }
 
         for (WorldCanvasData.County c : allCounties) {
-            boolean isSelected = this.selectedCountyIds.contains(c.id);
+            String claimedBy = claimedElsewhere.get(c.id);
+            boolean isClaimedElsewhere = (claimedBy != null);
+            boolean isSelected = !isClaimedElsewhere && this.selectedCountyIds.contains(c.id);
             boolean isHovered = c.id.equals(hoveredCountyId);
 
-            int renderColor = isSelected ? 0xFF38B6FF : c.color;
-            int fillAlpha = isSelected ? (isHovered ? 0x70 : 0x58) : (isHovered ? 0x3A : 0x1E);
-            int borderThick = isSelected ? 3 : 1;
-            int labelColor = isSelected ? 0xFFFFFFFF : 0xFFBBBBBB;
+            int renderColor;
+            int fillAlpha;
+            int borderThick;
+            int labelColor;
+            String subLabel = null;
 
-            renderPolygonShape(g, c.vertices, renderColor, fillAlpha, borderThick, c.name, labelColor, centerX, centerY, mapY);
+            if (isClaimedElsewhere) {
+                renderColor = 0xFFD97706;
+                fillAlpha = isHovered ? 0x55 : 0x42;
+                borderThick = 2;
+                labelColor = 0xFFFCD34D;
+                subLabel = "[" + claimedBy + "]";
+            } else if (isSelected) {
+                renderColor = 0xFF38B6FF;
+                fillAlpha = isHovered ? 0x70 : 0x58;
+                borderThick = 3;
+                labelColor = 0xFFFFFFFF;
+            } else {
+                renderColor = c.color;
+                fillAlpha = isHovered ? 0x3A : 0x1E;
+                borderThick = 1;
+                labelColor = 0xFFBBBBBB;
+            }
+
+            renderPolygonShape(g, c.vertices, renderColor, fillAlpha, borderThick, c.name, subLabel, labelColor, centerX, centerY, mapY);
         }
 
         for (WorldCanvasData.Town t : allTowns) {
-            renderPolygonShape(g, t.vertices, t.color, 0x35, 1, t.name, 0xFFFFE699, centerX, centerY, mapY);
+            renderPolygonShape(g, t.vertices, t.color, 0x35, 1, t.name, null, 0xFFFFE699, centerX, centerY, mapY);
         }
 
         double bScreenX = worldToScreenX(this.broadcasterPos.getX(), centerX);
@@ -254,14 +350,22 @@ public class JurisdictionMapScreen extends Screen {
         g.fill(0, HEADER_H - 1, this.width, HEADER_H, 0xFF444C56);
 
         super.render(g, mouseX, mouseY, partialTick);
+        updateSaveButtonState();
 
-        String info = "Counties Selected: " + this.selectedCountyIds.size()
-                + "  |  Broadcaster: " + this.broadcasterPos.getX() + ", " + this.broadcasterPos.getZ();
-        g.drawString(this.font, info, 262, 11, 0xFFCCCCCC, false);
+        g.drawString(this.font, "K", 136, 11, 0xFFFFFFFF, false);
+        String info = "Counties: " + this.selectedCountyIds.size()
+                + "  |  Pos: " + this.broadcasterPos.getX() + ", " + this.broadcasterPos.getZ();
+        g.drawString(this.font, info, 284, 11, 0xFFCCCCCC, false);
+
+        String validationErr = getValidationError();
+        if (validationErr != null) {
+            g.fill(0, HEADER_H, this.width, HEADER_H + 14, 0xD07F1D1D);
+            g.drawCenteredString(this.font, "⚠ " + validationErr, this.width / 2, HEADER_H + 3, 0xFFFCA5A5);
+        }
 
         String hint = allCounties.isEmpty()
                 ? "No counties created yet — run /eas-improvements worldcanvas to draw counties first"
-                : "Left-Drag: Pan  |  Scroll: Zoom  |  Right-Click County: Toggle Jurisdiction Coverage";
+                : "Left-Drag: Pan  |  Scroll: Zoom  |  Right-Click Unclaimed County: Toggle Jurisdiction Coverage";
         g.fill(0, this.height - 16, this.width, this.height, 0xB0000000);
         g.drawCenteredString(this.font, hint, this.width / 2, this.height - 12, 0xFFBBBBBB);
     }
@@ -273,6 +377,7 @@ public class JurisdictionMapScreen extends Screen {
             int fillAlpha,
             int borderThickness,
             String label,
+            String subLabel,
             int labelColor,
             double centerX,
             double centerY,
@@ -330,8 +435,11 @@ public class JurisdictionMapScreen extends Screen {
         }
 
         int cx = (int) Math.round(sumX / n);
-        int cy = (int) Math.round(sumY / n) - 4;
+        int cy = (int) Math.round(sumY / n) - (subLabel != null ? 8 : 4);
         g.drawCenteredString(this.font, label, cx, cy, labelColor);
+        if (subLabel != null) {
+            g.drawCenteredString(this.font, subLabel, cx, cy + 10, 0xFFFDE68A);
+        }
     }
 
     private void drawThickLine(GuiGraphics g, double x1, double y1, double x2, double y2, int thickness, int color) {
@@ -384,6 +492,9 @@ public class JurisdictionMapScreen extends Screen {
             return true;
         }
         if (event.button() == 1 && event.y() >= HEADER_H) {
+            if (!BroadcasterAwipsClientNetwork.hasWfoLevel(BroadcasterAwipsData.WFO_LEVEL_MANAGER)) {
+                return true;
+            }
             int mapY = HEADER_H;
             int mapH = Math.max(1, this.height - mapY);
             int mapW = Math.max(1, this.width);
@@ -393,10 +504,14 @@ public class JurisdictionMapScreen extends Screen {
             int wx = screenToWorldX(event.x(), centerX);
             int wz = screenToWorldZ(event.y(), centerY);
 
+            Map<String, String> claimedElsewhere = BroadcasterAwipsClientNetwork.getClaimedCounties();
             List<WorldCanvasData.County> allCounties = WorldMapTerrainCache.getClientCounties();
             for (int i = allCounties.size() - 1; i >= 0; i--) {
                 WorldCanvasData.County c = allCounties.get(i);
                 if (isPointInPolygon(wx, wz, c.vertices)) {
+                    if (claimedElsewhere.containsKey(c.id)) {
+                        return true;
+                    }
                     if (this.selectedCountyIds.contains(c.id)) {
                         this.selectedCountyIds.remove(c.id);
                     } else {

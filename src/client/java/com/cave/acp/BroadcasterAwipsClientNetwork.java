@@ -9,8 +9,10 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -23,8 +25,12 @@ public final class BroadcasterAwipsClientNetwork {
     private static String boundJurisName = "";
     private static List<String> boundCountyIds = List.of();
     private static int localPermissionMode = BroadcasterAwipsData.MODE_VIEW;
+    private static int localWfoLevel = BroadcasterAwipsData.WFO_LEVEL_NONE;
     private static Set<String> suppressedCountyIds = Set.of();
     private static boolean spcAutoWatchSuppressed = false;
+    private static Map<String, String> claimedCounties = Map.of();
+    private static List<String> takenWfoNames = List.of();
+    private static List<String> takenWfoCodes = List.of();
 
     public static void registerClient() {
         ClientPlayNetworking.registerGlobalReceiver(BroadcastIssuedWarningPayload.TYPE, (payload, context) -> {
@@ -94,6 +100,18 @@ public final class BroadcasterAwipsClientNetwork {
         return spcAutoWatchSuppressed;
     }
 
+    public static Map<String, String> getClaimedCounties() {
+        return claimedCounties;
+    }
+
+    public static List<String> getTakenWfoNames() {
+        return takenWfoNames;
+    }
+
+    public static List<String> getTakenWfoCodes() {
+        return takenWfoCodes;
+    }
+
     public static boolean isSpcMode() {
         return localPermissionMode == BroadcasterAwipsData.MODE_SPC;
     }
@@ -126,10 +144,16 @@ public final class BroadcasterAwipsClientNetwork {
     }
 
     public static void applySync(SyncBroadcasterAwipsPayload payload) {
+        localWfoLevel = payload.wfoLevel();
         if (payload.suppressedCountyIds() != null) {
             suppressedCountyIds = Set.copyOf(new LinkedHashSet<>(payload.suppressedCountyIds()));
         }
         spcAutoWatchSuppressed = payload.spcAutoWatchSuppressed();
+        claimedCounties = payload.claimedCounties() != null
+                ? Map.copyOf(new LinkedHashMap<>(payload.claimedCounties()))
+                : Map.of();
+        takenWfoNames = payload.takenWfoNames() != null ? List.copyOf(payload.takenWfoNames()) : List.of();
+        takenWfoCodes = payload.takenWfoCodes() != null ? List.copyOf(payload.takenWfoCodes()) : List.of();
 
         Minecraft mc = Minecraft.getInstance();
         boolean playerStillBound = false;
@@ -175,5 +199,13 @@ public final class BroadcasterAwipsClientNetwork {
         if (mc != null && mc.screen instanceof BroadcasterAwipsSyncTarget target) {
             target.cave$applyServerSync(payload);
         }
+    }
+
+    public static int getLocalWfoLevel() {
+        return localWfoLevel;
+    }
+
+    public static boolean hasWfoLevel(int requiredLevel) {
+        return localWfoLevel >= requiredLevel;
     }
 }

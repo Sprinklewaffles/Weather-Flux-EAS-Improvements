@@ -22,11 +22,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class BroadcasterAwipsData {
 
@@ -39,6 +43,9 @@ public final class BroadcasterAwipsData {
     public static final int AUTO_WARN_OFF = 2;
 
     public static final double SPC_WFO_PROXIMITY_BLOCKS = 48.0;
+
+    private static final Pattern WFO_NAME_CODE_PATTERN =
+            Pattern.compile("^(.*?)\\s*\\[K([A-Za-z]{3})\\]\\s*$");
 
     public record BoundTerminal(
             UUID playerUuid,
@@ -99,12 +106,18 @@ public final class BroadcasterAwipsData {
 
     private static final class PersistedRoot {
         List<String> spcRoleUuids = new ArrayList<>();
+        Map<String, Integer> wfoLevels = new HashMap<>();
         List<PersistedConfig> configs = new ArrayList<>();
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Map<BlockPos, BroadcasterConfig> CONFIGS = new HashMap<>();
     private static final Set<UUID> SPC_ROLE_PLAYERS = new LinkedHashSet<>();
+    private static final Map<UUID, Integer> WFO_ROLE_LEVELS = new HashMap<>();
+    public static final int WFO_LEVEL_NONE = 0;
+    public static final int WFO_LEVEL_WARN = 1;
+    public static final int WFO_LEVEL_CUSTOM_SPS = 2;
+    public static final int WFO_LEVEL_MANAGER = 3;
     private static boolean loaded = false;
     private static Path activeWorldDir = null;
 
@@ -152,6 +165,25 @@ public final class BroadcasterAwipsData {
         };
     }
 
+    public static String extractBaseJurisName(String rawName) {
+        if (rawName == null || rawName.isBlank()) return "Local NWS Office";
+        Matcher m = WFO_NAME_CODE_PATTERN.matcher(rawName.trim());
+        if (m.matches()) {
+            String base = m.group(1).trim();
+            return base.isEmpty() ? "Local NWS Office" : base;
+        }
+        return rawName.trim();
+    }
+
+    public static String extractWfoCode(String rawName) {
+        if (rawName == null || rawName.isBlank()) return "";
+        Matcher m = WFO_NAME_CODE_PATTERN.matcher(rawName.trim());
+        if (m.matches()) {
+            return m.group(2).toUpperCase(Locale.ROOT);
+        }
+        return "";
+    }
+
     private static void setBroadcasterEntityName(ServerLevel level, BlockPos pos, String newName) {
         if (level == null || pos == null || newName == null) return;
         if ((Object) level.getBlockEntity(pos) instanceof EasBroadcasterBlockEntity be) {
@@ -182,6 +214,18 @@ public final class BroadcasterAwipsData {
                 for (String rawUuid : root.spcRoleUuids) {
                     try {
                         SPC_ROLE_PLAYERS.add(UUID.fromString(rawUuid));
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            if (root.wfoLevels != null) {
+                for (Map.Entry<String, Integer> e : root.wfoLevels.entrySet()) {
+                    try {
+                        UUID u = UUID.fromString(e.getKey());
+                        int lvl = Math.clamp(e.getValue() != null ? e.getValue() : 0, 0, 3);
+                        if (lvl > 0) {
+                            WFO_ROLE_LEVELS.put(u, lvl);
+                        }
                     } catch (Exception ignored) {
                     }
                 }
@@ -248,6 +292,11 @@ public final class BroadcasterAwipsData {
             for (UUID uuid : SPC_ROLE_PLAYERS) {
                 root.spcRoleUuids.add(uuid.toString());
             }
+            for (Map.Entry<UUID, Integer> entry : WFO_ROLE_LEVELS.entrySet()) {
+                if (entry.getValue() != null && entry.getValue() > 0) {
+                    root.wfoLevels.put(entry.getKey().toString(), entry.getValue());
+                }
+            }
             for (Map.Entry<BlockPos, BroadcasterConfig> entry : CONFIGS.entrySet()) {
                 BlockPos pos = entry.getKey();
                 BroadcasterConfig cfg = entry.getValue();
@@ -283,6 +332,51 @@ public final class BroadcasterAwipsData {
         } catch (Exception e) {
             AwipsCavePlugin.LOGGER.error("Failed to save broadcaster AWIPS data", e);
         }
+    }
+
+    public static synchronized Map<String, String> getClaimedCountiesExcluding(BlockPos excludePos) {
+        ensureLoaded();
+        Map<String, String> claimed = new LinkedHashMap<>();
+        for (Map.Entry<BlockPos, BroadcasterConfig> entry : CONFIGS.entrySet()) {
+            if (excludePos != null && entry.getKey().equals(excludePos)) continue;
+            BroadcasterConfig cfg = entry.getValue();
+            if (cfg.spcMode) continue;
+            String ownerLabel = (cfg.jurisName == null || cfg.jurisName.isBlank()) ? "Another WFO" : cfg.jurisName;
+            for (String countyId : cfg.selectedCountyIds) {
+                claimed.putIfAbsent(countyId, ownerLabel);
+            }
+        }
+        return claimed;
+    }
+
+    public static synchronized List<String> getTakenWfoBaseNamesExcluding(BlockPos excludePos) {
+        ensureLoaded();
+        List<String> names = new ArrayList<>();
+        for (Map.Entry<BlockPos, BroadcasterConfig> entry : CONFIGS.entrySet()) {
+            if (excludePos != null && entry.getKey().equals(excludePos)) continue;
+            BroadcasterConfig cfg = entry.getValue();
+            if (cfg.spcMode) continue;
+            String base = extractBaseJurisName(cfg.jurisName);
+            if (!base.isEmpty() && !base.equalsIgnoreCase("Local NWS Office")) {
+                names.add(base);
+            }
+        }
+        return names;
+    }
+
+    public static synchronized List<String> getTakenWfoCodesExcluding(BlockPos excludePos) {
+        ensureLoaded();
+        List<String> codes = new ArrayList<>();
+        for (Map.Entry<BlockPos, BroadcasterConfig> entry : CONFIGS.entrySet()) {
+            if (excludePos != null && entry.getKey().equals(excludePos)) continue;
+            BroadcasterConfig cfg = entry.getValue();
+            if (cfg.spcMode) continue;
+            String code = extractWfoCode(cfg.jurisName);
+            if (!code.isEmpty()) {
+                codes.add(code);
+            }
+        }
+        return codes;
     }
 
     public static synchronized boolean isBroadcasterAutoWarnSuppressed(MinecraftServer server, BroadcasterConfig cfg) {
@@ -352,6 +446,35 @@ public final class BroadcasterAwipsData {
     public static synchronized List<UUID> getSpcRolePlayersSnapshot() {
         ensureLoaded();
         return new ArrayList<>(SPC_ROLE_PLAYERS);
+    }
+
+    public static synchronized int getWfoLevel(UUID playerUuid) {
+        ensureLoaded();
+        if (playerUuid == null) return WFO_LEVEL_NONE;
+        return WFO_ROLE_LEVELS.getOrDefault(playerUuid, WFO_LEVEL_NONE);
+    }
+
+    public static synchronized boolean setWfoLevel(UUID playerUuid, int level) {
+        ensureLoaded();
+        if (playerUuid == null) return false;
+        int clamped = Math.clamp(level, WFO_LEVEL_NONE, WFO_LEVEL_MANAGER);
+        int prev = WFO_ROLE_LEVELS.getOrDefault(playerUuid, WFO_LEVEL_NONE);
+        if (prev == clamped) return false;
+        if (clamped == WFO_LEVEL_NONE) {
+            WFO_ROLE_LEVELS.remove(playerUuid);
+        } else {
+            WFO_ROLE_LEVELS.put(playerUuid, clamped);
+        }
+        save();
+        return true;
+    }
+
+    public static synchronized boolean canPlayerIssueCustomSps(UUID playerUuid) {
+        return getWfoLevel(playerUuid) >= WFO_LEVEL_CUSTOM_SPS;
+    }
+
+    public static synchronized boolean canPlayerManageWfoBroadcaster(UUID playerUuid) {
+        return getWfoLevel(playerUuid) >= WFO_LEVEL_MANAGER;
     }
 
     public static synchronized BroadcasterConfig getOrCreate(BlockPos pos) {
@@ -447,15 +570,91 @@ public final class BroadcasterAwipsData {
         if (activeSpc != null && findNearbyWfoBroadcaster(activeSpc, SPC_WFO_PROXIMITY_BLOCKS) == null) {
             BroadcasterConfig spcCfg = CONFIGS.get(activeSpc);
             if (spcCfg != null && spcCfg.spcMode) {
-                spcCfg.spcMode = false;
-                normalizeTerminalModes(spcCfg);
-                setBroadcasterEntityName(level, activeSpc, spcCfg.jurisName);
+                if (removedCfg != null && !removedCfg.spcMode) {
+                    transferWfoTraitsToSpc(level, removedPos, removedCfg, activeSpc, spcCfg);
+                } else {
+                    spcCfg.spcMode = false;
+                    normalizeTerminalModes(spcCfg);
+                    setBroadcasterEntityName(level, activeSpc, spcCfg.jurisName);
+                }
                 changed = true;
             }
         }
 
         if (changed) {
             save();
+        }
+    }
+
+    private static void transferWfoTraitsToSpc(
+            ServerLevel level,
+            BlockPos oldWfoPos,
+            BroadcasterConfig oldWfoCfg,
+            BlockPos newWfoPos,
+            BroadcasterConfig targetCfg
+    ) {
+        targetCfg.spcMode = false;
+        targetCfg.jurisName = (oldWfoCfg.jurisName == null || oldWfoCfg.jurisName.isBlank())
+                ? "Local NWS Office"
+                : oldWfoCfg.jurisName;
+        targetCfg.selectedCountyIds.clear();
+        targetCfg.selectedCountyIds.addAll(oldWfoCfg.selectedCountyIds);
+        targetCfg.autoWarnGenMode = clampAutoWarnMode(oldWfoCfg.autoWarnGenMode);
+
+        Map<UUID, BoundTerminal> merged = new LinkedHashMap<>();
+        for (BoundTerminal existing : targetCfg.terminals) {
+            int normMode = (existing.permissionMode() == MODE_VIEW) ? MODE_VIEW : MODE_WARN;
+            merged.put(existing.playerUuid(), new BoundTerminal(
+                    existing.playerUuid(),
+                    existing.playerName(),
+                    existing.laptopPos(),
+                    normMode,
+                    existing.receiveLiveRadar()
+            ));
+        }
+        for (BoundTerminal wfoTerm : oldWfoCfg.terminals) {
+            int normMode = (wfoTerm.permissionMode() == MODE_VIEW) ? MODE_VIEW : MODE_WARN;
+            merged.putIfAbsent(wfoTerm.playerUuid(), new BoundTerminal(
+                    wfoTerm.playerUuid(),
+                    wfoTerm.playerName(),
+                    wfoTerm.laptopPos(),
+                    normMode,
+                    wfoTerm.receiveLiveRadar()
+            ));
+        }
+        targetCfg.terminals.clear();
+        targetCfg.terminals.addAll(merged.values());
+
+        setBroadcasterEntityName(level, newWfoPos, targetCfg.jurisName);
+
+        if (level != null) {
+            for (BoundTerminal t : targetCfg.terminals) {
+                if (t.laptopPos() != null && level.getBlockEntity(t.laptopPos()) instanceof AwipsCaveLaptopBlockEntity laptopBe) {
+                    laptopBe.setBoundBroadcasterPos(newWfoPos);
+                }
+            }
+            if (level.getServer() != null) {
+                for (ServerPlayer online : level.getServer().getPlayerList().getPlayers()) {
+                    for (int slot = 0; slot < online.getInventory().getContainerSize(); slot++) {
+                        ItemStack stack = online.getInventory().getItem(slot);
+                        if (stack.is(AwipsCavePlugin.AWIPS_CAVE_LAPTOP_ITEM)) {
+                            CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+                            if (customData != null) {
+                                CompoundTag tag = customData.copyTag();
+                                if (tag.contains("BoundEasX")
+                                        && tag.getIntOr("BoundEasX", Integer.MIN_VALUE) == oldWfoPos.getX()
+                                        && tag.getIntOr("BoundEasY", Integer.MIN_VALUE) == oldWfoPos.getY()
+                                        && tag.getIntOr("BoundEasZ", Integer.MIN_VALUE) == oldWfoPos.getZ()) {
+                                    tag.putInt("BoundEasX", newWfoPos.getX());
+                                    tag.putInt("BoundEasY", newWfoPos.getY());
+                                    tag.putInt("BoundEasZ", newWfoPos.getZ());
+                                    stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -474,7 +673,7 @@ public final class BroadcasterAwipsData {
         }
     }
 
-    public static synchronized void updateJurisSettings(
+    public static synchronized String updateJurisSettings(
             ServerLevel level,
             BlockPos pos,
             String jurisName,
@@ -488,11 +687,33 @@ public final class BroadcasterAwipsData {
             if (nearbyWfo != null) {
                 cleanName = getEffectiveBroadcasterName(pos);
             }
+        } else {
+            String proposedBase = extractBaseJurisName(cleanName);
+            String proposedCode = extractWfoCode(cleanName);
+
+            for (String existingBase : getTakenWfoBaseNamesExcluding(pos)) {
+                if (existingBase.equalsIgnoreCase(proposedBase)) {
+                    return "Another WFO is already named \"" + existingBase + "\".";
+                }
+            }
+            if (!proposedCode.isEmpty()) {
+                for (String existingCode : getTakenWfoCodesExcluding(pos)) {
+                    if (existingCode.equalsIgnoreCase(proposedCode)) {
+                        return "Another WFO is already using callsign K" + existingCode + ".";
+                    }
+                }
+            }
         }
+
+        Map<String, String> claimedElsewhere = getClaimedCountiesExcluding(pos);
         cfg.jurisName = cleanName;
         cfg.selectedCountyIds.clear();
         if (countyIds != null) {
-            cfg.selectedCountyIds.addAll(countyIds);
+            for (String id : countyIds) {
+                if (!claimedElsewhere.containsKey(id)) {
+                    cfg.selectedCountyIds.add(id);
+                }
+            }
         }
         cfg.autoWarnGenMode = clampAutoWarnMode(autoWarnGenMode);
 
@@ -500,6 +721,7 @@ public final class BroadcasterAwipsData {
             syncSpcNameWithNearbyWfo(level, pos);
         }
         save();
+        return null;
     }
 
     public static synchronized SpcToggleResult toggleBroadcasterSpcMode(ServerLevel level, BlockPos pos) {
@@ -609,7 +831,9 @@ public final class BroadcasterAwipsData {
         if (cfg.spcMode && !hasSpcRole(playerUuid)) {
             return false;
         }
-        int activeMode = cfg.spcMode ? MODE_SPC : MODE_WARN;
+        int activeMode = cfg.spcMode
+                ? MODE_SPC
+                : (getWfoLevel(playerUuid) >= WFO_LEVEL_WARN ? MODE_WARN : MODE_VIEW);
         for (int i = 0; i < cfg.terminals.size(); i++) {
             BoundTerminal existing = cfg.terminals.get(i);
             if (existing.playerUuid().equals(playerUuid)) {
@@ -684,12 +908,20 @@ public final class BroadcasterAwipsData {
         return removed;
     }
 
-    public static synchronized void toggleTerminalPermissionMode(BlockPos broadcasterPos, int index) {
-        BroadcasterConfig cfg = getOrCreate(broadcasterPos);
-        if (index < 0 || index >= cfg.terminals.size()) return;
+    public static synchronized boolean toggleTerminalPermissionMode(BlockPos pos, int index) {
+        BroadcasterConfig cfg = getOrCreate(pos);
+        if (index < 0 || index >= cfg.terminals.size()) return false;
         BoundTerminal t = cfg.terminals.get(index);
         int activeMode = cfg.spcMode ? MODE_SPC : MODE_WARN;
-        int nextMode = (t.permissionMode() == MODE_VIEW) ? activeMode : MODE_VIEW;
+        int nextMode;
+        if (t.permissionMode() == MODE_VIEW) {
+            if (!cfg.spcMode && getWfoLevel(t.playerUuid()) < WFO_LEVEL_WARN) {
+                WFO_ROLE_LEVELS.put(t.playerUuid(), WFO_LEVEL_WARN);
+            }
+            nextMode = activeMode;
+        } else {
+            nextMode = MODE_VIEW;
+        }
         cfg.terminals.set(index, new BoundTerminal(
                 t.playerUuid(),
                 t.playerName(),
@@ -698,6 +930,7 @@ public final class BroadcasterAwipsData {
                 t.receiveLiveRadar()
         ));
         save();
+        return true;
     }
 
     public static synchronized void unbindTerminal(ServerLevel level, BlockPos broadcasterPos, int index) {

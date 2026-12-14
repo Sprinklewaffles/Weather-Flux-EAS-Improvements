@@ -1,5 +1,6 @@
 package com.cave.acp.caveui;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.Font;
 import org.lwjgl.glfw.GLFW;
@@ -26,6 +27,7 @@ public class WarningTextScreen {
     private static final int PANEL_TITLE = 0xFF1A538B;
     private static final int PANEL_SEP = 0xFFCCCCCC;
     private static final int PANEL_BDR = 0xFF999999;
+    private static final int SELECTION_BG = 0xFF2B6CB0;
     private static final int WHITE = 0xFFFFFFFF;
     private static final int BLACK = 0xFF000000;
     private static final int TITLE_H = 14;
@@ -47,7 +49,12 @@ public class WarningTextScreen {
     private String customHazardInput = "GUSTY WINDS UP TO 45 MPH AND SMALL HAIL.";
     private String customSourceInput = "";
     private String customImpactInput = "GUSTY WINDS COULD KNOCK DOWN TREE LIMBS AND BLOW AROUND UNSECURED OBJECTS.";
+
     private int activeInputField = 0;
+    private int cursorPos = 0;
+    private int selectionAnchor = 0;
+    private boolean selectingText = false;
+    private final int[] fieldScrollX = new int[4];
 
     public WarningTextScreen(WarningTextGenerator generator, Font font, int screenWidth, int screenHeight) {
         this.generator = generator;
@@ -57,9 +64,17 @@ public class WarningTextScreen {
         this.issuanceHelper = new WarningIssuanceHelper(generator.getWarnGen());
 
         WarnGen wg = generator.getWarnGen();
-        this.customSpsEditable = (!wg.isSpcWatchMode() && wg.getActiveWfoProduct() == 2 && wg.selectedSpsMode == 1);
+        boolean canCustomSps = com.cave.acp.BroadcasterAwipsClientNetwork.hasWfoLevel(
+                com.cave.acp.BroadcasterAwipsData.WFO_LEVEL_CUSTOM_SPS
+        );
+        this.customSpsEditable = (!wg.isSpcWatchMode()
+                && wg.getActiveWfoProduct() == 2
+                && wg.selectedSpsMode == 1
+                && canCustomSps);
 
         if (this.customSpsEditable) {
+            this.cursorPos = customBodyInput.length();
+            this.selectionAnchor = this.cursorPos;
             rebuildCustomSpsText();
         } else {
             String baseText = generator.generateWarningText();
@@ -146,19 +161,19 @@ public class WarningTextScreen {
         int fx = ox + 4;
         int y = startY;
 
-        drawInputField(g, fx, y, fieldW, 13, "STATEMENT:", customBodyInput, activeInputField == 0);
+        drawInputField(g, 0, fx, y, fieldW, 13, "STATEMENT:", customBodyInput, activeInputField == 0);
         y += 24;
-        drawInputField(g, fx, y, fieldW, 13, "HAZARD... (required):", customHazardInput, activeInputField == 1);
+        drawInputField(g, 1, fx, y, fieldW, 13, "HAZARD... (required):", customHazardInput, activeInputField == 1);
         y += 24;
-        drawInputField(g, fx, y, fieldW, 13, "SOURCE... (optional):", customSourceInput, activeInputField == 2);
+        drawInputField(g, 2, fx, y, fieldW, 13, "SOURCE... (optional):", customSourceInput, activeInputField == 2);
         y += 24;
-        drawInputField(g, fx, y, fieldW, 13, "IMPACT... (required):", customImpactInput, activeInputField == 3);
+        drawInputField(g, 3, fx, y, fieldW, 13, "IMPACT... (required):", customImpactInput, activeInputField == 3);
         y += 24;
 
         g.fill(ox + 2, y + 1, ox + panelW - 2, y + 2, PANEL_SEP);
     }
 
-    private void drawInputField(GuiGraphics g, int x, int y, int w, int boxH, String label, String value, boolean focused) {
+    private void drawInputField(GuiGraphics g, int fieldIdx, int x, int y, int w, int boxH, String label, String value, boolean focused) {
         g.drawString(this.font, label, x, y, PANEL_TITLE, false);
         int bx = x;
         int by = y + fh(this.font) + 1;
@@ -166,12 +181,59 @@ public class WarningTextScreen {
         g.fill(bx, by, bx + w, by + boxH, bdr);
         g.fill(bx + 1, by + 1, bx + w - 1, by + boxH - 1, WHITE);
 
-        String display = value + (focused && (System.currentTimeMillis() / 500L) % 2 == 0 ? "_" : "");
-        int maxTextW = w - 8;
-        while (this.font.width(display) > maxTextW && display.length() > 1) {
-            display = display.substring(1);
+        int innerLeft = bx + 3;
+        int innerRight = bx + w - 3;
+        int maxTextW = Math.max(10, innerRight - innerLeft);
+        int textY = by + (boxH - fh(this.font)) / 2;
+
+        int len = value.length();
+        int cur = focused ? clamp(cursorPos, 0, len) : len;
+        int anchor = focused ? clamp(selectionAnchor, 0, len) : cur;
+        int selStart = Math.min(cur, anchor);
+        int selEnd = Math.max(cur, anchor);
+
+        int scrollX = fieldScrollX[fieldIdx];
+        int totalTextW = this.font.width(value);
+        int cursorPixelX = this.font.width(value.substring(0, cur));
+
+        if (cursorPixelX - scrollX > maxTextW - 2) {
+            scrollX = cursorPixelX - maxTextW + 2;
+        } else if (cursorPixelX - scrollX < 0) {
+            scrollX = cursorPixelX;
         }
-        g.drawString(this.font, display, bx + 3, by + (boxH - fh(this.font)) / 2, TEXT_NORMAL, false);
+        if (totalTextW <= maxTextW) {
+            scrollX = 0;
+        } else {
+            scrollX = clamp(scrollX, 0, Math.max(0, totalTextW - maxTextW + 4));
+        }
+        fieldScrollX[fieldIdx] = scrollX;
+
+        g.enableScissor(bx + 1, by + 1, bx + w - 1, by + boxH - 1);
+
+        int drawStartX = innerLeft - scrollX;
+
+        if (focused && selStart != selEnd) {
+            String beforeSel = value.substring(0, selStart);
+            String selected = value.substring(selStart, selEnd);
+            String afterSel = value.substring(selEnd);
+
+            int selX1 = drawStartX + this.font.width(beforeSel);
+            int selX2 = selX1 + this.font.width(selected);
+
+            g.fill(selX1, by + 2, selX2, by + boxH - 2, SELECTION_BG);
+            g.drawString(this.font, beforeSel, drawStartX, textY, TEXT_NORMAL, false);
+            g.drawString(this.font, selected, selX1, textY, WHITE, false);
+            g.drawString(this.font, afterSel, selX2, textY, TEXT_NORMAL, false);
+        } else {
+            g.drawString(this.font, value, drawStartX, textY, TEXT_NORMAL, false);
+        }
+
+        if (focused && (System.currentTimeMillis() / 500L) % 2 == 0) {
+            int caretX = drawStartX + cursorPixelX;
+            g.fill(caretX, by + 2, caretX + 1, by + boxH - 2, TEXT_NORMAL);
+        }
+
+        g.disableScissor();
     }
 
     private void flatBtn(GuiGraphics g, Font font, int x, int y, int w, int h, String label, String id) {
@@ -185,6 +247,36 @@ public class WarningTextScreen {
 
     private int fh(Font font) {
         return font.lineHeight;
+    }
+
+    private int getInputFieldWidth() {
+        return (panelW - 8) - 8;
+    }
+
+    private int getCharIndexAtPanelX(int fieldIdx, double panelLX) {
+        String val = getFieldValue(fieldIdx);
+        int boxLeft = 4;
+        int innerLeft = boxLeft + 3;
+        double relX = (panelLX - innerLeft) + fieldScrollX[fieldIdx];
+        if (relX <= 0) return 0;
+
+        for (int i = 0; i < val.length(); i++) {
+            int wBefore = this.font.width(val.substring(0, i));
+            int charW = this.font.width(val.substring(i, i + 1));
+            if (relX < wBefore + (charW / 2.0)) {
+                return i;
+            }
+        }
+        return val.length();
+    }
+
+    private void focusField(int fieldIdx, int newCursorPos, boolean keepAnchor) {
+        this.activeInputField = fieldIdx;
+        int len = getFieldValue(fieldIdx).length();
+        this.cursorPos = clamp(newCursorPos, 0, len);
+        if (!keepAnchor) {
+            this.selectionAnchor = this.cursorPos;
+        }
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -249,8 +341,10 @@ public class WarningTextScreen {
         if (customSpsEditable && panelLY >= TITLE_H + 3 && panelLY < TITLE_H + getCustomEditorHeight()) {
             double relY = panelLY - (TITLE_H + 3);
             int idx = (int)(relY / 24.0);
-            if (idx >= 0 && idx <= 3) {
-                activeInputField = idx;
+            if (idx >= 0 && idx <= 3 && button == 0) {
+                int clickedIdx = getCharIndexAtPanelX(idx, panelLX);
+                focusField(idx, clickedIdx, false);
+                selectingText = true;
                 return true;
             }
         }
@@ -273,39 +367,162 @@ public class WarningTextScreen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (!open || !customSpsEditable || showingConfirmation) return false;
 
+        boolean ctrl = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
+        boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
+        String curVal = getActiveFieldValue();
+        int len = curVal.length();
+        cursorPos = clamp(cursorPos, 0, len);
+        selectionAnchor = clamp(selectionAnchor, 0, len);
+
         if (keyCode == GLFW.GLFW_KEY_TAB) {
-            activeInputField = (activeInputField + 1) % 4;
+            int nextField = shift ? (activeInputField + 3) % 4 : (activeInputField + 1) % 4;
+            focusField(nextField, getFieldValue(nextField).length(), false);
+            selectionAnchor = 0;
             return true;
         }
+
+         /**
+         * Ctrl + A
+          */
+        if (ctrl && keyCode == GLFW.GLFW_KEY_A) {
+            selectionAnchor = 0;
+            cursorPos = len;
+            return true;
+        }
+
+        /**
+         * Ctrl + C
+         */
+        if (ctrl && keyCode == GLFW.GLFW_KEY_C) {
+            if (cursorPos != selectionAnchor) {
+                int s = Math.min(cursorPos, selectionAnchor);
+                int e = Math.max(cursorPos, selectionAnchor);
+                setClipboardText(curVal.substring(s, e));
+            }
+            return true;
+        }
+
+        /**
+         * Ctrl + X
+         */
+        if (ctrl && keyCode == GLFW.GLFW_KEY_X) {
+            if (cursorPos != selectionAnchor) {
+                int s = Math.min(cursorPos, selectionAnchor);
+                int e = Math.max(cursorPos, selectionAnchor);
+                setClipboardText(curVal.substring(s, e));
+                replaceSelection("");
+            }
+            return true;
+        }
+
+        /**
+         * Ctrl + V
+         */
+        if (ctrl && keyCode == GLFW.GLFW_KEY_V) {
+            String clip = getClipboardText();
+            if (clip != null && !clip.isEmpty()) {
+                String sanitized = clip.replace("\r", "").replace("\n", " ");
+                replaceSelection(sanitized);
+            }
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_LEFT) {
+            if (!shift && cursorPos != selectionAnchor) {
+                cursorPos = Math.min(cursorPos, selectionAnchor);
+                selectionAnchor = cursorPos;
+            } else {
+                cursorPos = Math.max(0, cursorPos - 1);
+                if (!shift) selectionAnchor = cursorPos;
+            }
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_RIGHT) {
+            if (!shift && cursorPos != selectionAnchor) {
+                cursorPos = Math.max(cursorPos, selectionAnchor);
+                selectionAnchor = cursorPos;
+            } else {
+                cursorPos = Math.min(len, cursorPos + 1);
+                if (!shift) selectionAnchor = cursorPos;
+            }
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_HOME) {
+            cursorPos = 0;
+            if (!shift) selectionAnchor = cursorPos;
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_END) {
+            cursorPos = len;
+            if (!shift) selectionAnchor = cursorPos;
+            return true;
+        }
+
         if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
-            String cur = getActiveFieldValue();
-            if (!cur.isEmpty()) {
-                setActiveFieldValue(cur.substring(0, cur.length() - 1));
+            if (cursorPos != selectionAnchor) {
+                replaceSelection("");
+            } else if (cursorPos > 0) {
+                String updated = curVal.substring(0, cursorPos - 1) + curVal.substring(cursorPos);
+                cursorPos--;
+                selectionAnchor = cursorPos;
+                setActiveFieldValue(updated);
                 rebuildCustomSpsText();
             }
             return true;
         }
+
+        if (keyCode == GLFW.GLFW_KEY_DELETE) {
+            if (cursorPos != selectionAnchor) {
+                replaceSelection("");
+            } else if (cursorPos < len) {
+                String updated = curVal.substring(0, cursorPos) + curVal.substring(cursorPos + 1);
+                selectionAnchor = cursorPos;
+                setActiveFieldValue(updated);
+                rebuildCustomSpsText();
+            }
+            return true;
+        }
+
         return false;
     }
 
     public boolean charTyped(char codePoint, int modifiers) {
         if (!open || !customSpsEditable || showingConfirmation) return false;
         if (codePoint >= 32 && codePoint != 127) {
-            setActiveFieldValue(getActiveFieldValue() + codePoint);
-            rebuildCustomSpsText();
+            replaceSelection(String.valueOf(codePoint));
             return true;
         }
         return false;
     }
 
-    private String getActiveFieldValue() {
-        return switch (activeInputField) {
+    private void replaceSelection(String replacement) {
+        String curVal = getActiveFieldValue();
+        int len = curVal.length();
+        int s = Math.min(clamp(cursorPos, 0, len), clamp(selectionAnchor, 0, len));
+        int e = Math.max(clamp(cursorPos, 0, len), clamp(selectionAnchor, 0, len));
+
+        String updated = curVal.substring(0, s) + replacement + curVal.substring(e);
+        setActiveFieldValue(updated);
+        cursorPos = s + replacement.length();
+        selectionAnchor = cursorPos;
+        rebuildCustomSpsText();
+    }
+
+    private String getFieldValue(int fieldIdx) {
+        return switch (fieldIdx) {
             case 0 -> customBodyInput;
             case 1 -> customHazardInput;
             case 2 -> customSourceInput;
             case 3 -> customImpactInput;
             default -> "";
         };
+    }
+
+    private String getActiveFieldValue() {
+        return getFieldValue(activeInputField);
     }
 
     private void setActiveFieldValue(String val) {
@@ -318,6 +535,13 @@ public class WarningTextScreen {
     }
 
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (selectingText && customSpsEditable && button == 0) {
+            double panelLX = (mouseX - panelX) / PANEL_SCALE;
+            int idx = getCharIndexAtPanelX(activeInputField, panelLX);
+            cursorPos = idx;
+            return true;
+        }
+
         if (resizingPanel) {
             double panelLX = (mouseX - panelX) / PANEL_SCALE;
             double panelLY = (mouseY - panelY) / PANEL_SCALE;
@@ -364,6 +588,7 @@ public class WarningTextScreen {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         draggingPanel = false;
         resizingPanel = false;
+        selectingText = false;
         return false;
     }
 
@@ -376,10 +601,26 @@ public class WarningTextScreen {
     }
 
     private void copyToClipboard() {
-        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        setClipboardText(warningText);
+    }
+
+    private void setClipboardText(String text) {
+        Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.keyboardHandler != null) {
-            mc.keyboardHandler.setClipboard(warningText);
+            mc.keyboardHandler.setClipboard(text);
         }
+    }
+
+    private String getClipboardText() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.keyboardHandler != null) {
+            return mc.keyboardHandler.getClipboard();
+        }
+        return "";
+    }
+
+    private static int clamp(int val, int min, int max) {
+        return Math.max(min, Math.min(max, val));
     }
 
     private void showConfirmationDialog() {
@@ -421,6 +662,26 @@ public class WarningTextScreen {
     }
 
     private void issueWarning() {
+        WarnGen wg = generator.getWarnGen();
+        if (!wg.isSpcWatchMode()) {
+            int requiredLevel = (wg.getActiveWfoProduct() == 2 && wg.selectedSpsMode == 1)
+                    ? com.cave.acp.BroadcasterAwipsData.WFO_LEVEL_CUSTOM_SPS
+                    : com.cave.acp.BroadcasterAwipsData.WFO_LEVEL_WARN;
+            if (!com.cave.acp.BroadcasterAwipsClientNetwork.hasWfoLevel(requiredLevel)) {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc != null && mc.player != null) {
+                    mc.player.displayClientMessage(
+                            net.minecraft.network.chat.Component.literal(
+                                    "§c[AWIPS] You need WFO Level " + requiredLevel + " permission to issue this product."
+                            ),
+                            false
+                    );
+                }
+                showingConfirmation = false;
+                return;
+            }
+        }
+
         boolean success = issuanceHelper.issueWarning(warningText);
         if (success) {
             showingConfirmation = false;

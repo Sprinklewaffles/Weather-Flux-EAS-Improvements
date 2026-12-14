@@ -66,9 +66,9 @@ public class WarnGen {
     public boolean observedWind = false;
     public boolean additionalReports = false;
     public int selectedLocations = 1;
-    public int torselectedCTAs = 2;
+    public Set<Integer> torselectedCTAs = new LinkedHashSet<>(List.of(2));
     public Set<Integer> selectedCTAs = new LinkedHashSet<>(List.of(1));
-    public int torselectedSpecialCTAs = 0;
+    public Set<Integer> torselectedSpecialCTAs = new LinkedHashSet<>();
     public Set<Integer> selectedSpecialCTAs = new LinkedHashSet<>();
     public Set<Integer> selectedMiscCTAs = new LinkedHashSet<>();
     public boolean reportToLaw = false;
@@ -104,10 +104,13 @@ public class WarnGen {
     private double  freeDotX, freeDotY;
     private double  dotAX, dotAY;
     private int     dotAFrame  = -1;
+    private long    dotAScan   = -1L;
     private double  dotBX, dotBY;
     private int     dotBFrame  = -1;
+    private long    dotBScan   = -1L;
     private double  dotCX, dotCY;
     private int     dotCFrame  = -1;
+    private long    dotCScan   = -1L;
     private int     activeDotNumber = 1;
 
     private double  dragCurrentX, dragCurrentY;
@@ -116,10 +119,13 @@ public class WarnGen {
     private double  dispVelX = 0, dispVelY = 0;
     private double  dispDotAX = 0, dispDotAY = 0;
     private int     dispDotAFrame = -1;
+    private long    dispDotAScan = -1L;
     private double  dispDotBX = 0, dispDotBY = 0;
     private int     dispDotBFrame = -1;
+    private long    dispDotBScan = -1L;
     private double  dispDotCX = 0, dispDotCY = 0;
     private int     dispDotCFrame = -1;
+    private long    dispDotCScan = -1L;
     private int     dispActiveDotNumber = 1;
 
     private int     draggingDotIdx = -1;
@@ -142,6 +148,12 @@ public class WarnGen {
 
     public enum CountyHatchOverride { AUTO, EXCLUDED, FORCE_FULL }
     private final Map<String, CountyHatchOverride> countyHatchOverrides = new LinkedHashMap<>();
+    private final Map<String, double[]> cachedCountyLabelAnchors = new HashMap<>();
+    private boolean countyLabelCacheDirty = true;
+
+    private final List<double[]> cachedHatchDots = new ArrayList<>();
+    private boolean hatchDotsCacheDirty = true;
+    private double cachedHatchWorldStep = -1.0;
 
     private double lineHalfWidth = POLY_HALF_W_START;
 
@@ -310,6 +322,8 @@ public class WarnGen {
                 }
                 polyVertexCount = count;
                 polyCreated = true;
+                countyLabelCacheDirty = true;
+                hatchDotsCacheDirty = true;
                 selectedEditMode = 0;
                 double cx = 0, cy = 0;
                 for (int i = 0; i < count; i++) {
@@ -320,8 +334,10 @@ public class WarnGen {
                 freeDotY = cy / count;
                 dotAX = freeDotX;
                 dotAY = freeDotY;
+                dotAScan = getLiveScan();
                 dispDotAX = freeDotX;
                 dispDotAY = freeDotY;
+                dispDotAScan = dotAScan;
                 dispVelX = 0.001;
                 dispVelY = 0.0;
                 phase = 2;
@@ -456,6 +472,8 @@ public class WarnGen {
                     countyHatchOverrides.put(c.id, CountyHatchOverride.FORCE_FULL);
                 }
             }
+            countyLabelCacheDirty = true;
+            hatchDotsCacheDirty = true;
             return true;
         }
         return false;
@@ -603,6 +621,15 @@ public class WarnGen {
             return mc.level.getGameTime();
         }
         return System.currentTimeMillis() / 50L;
+    }
+
+    private long getLiveScan() {
+        long baseTicks = (lastRadarScan > 0) ? lastRadarScan : getCurrentGameTime();
+        return baseTicks / FRAME_INTERVAL_TICKS;
+    }
+
+    private long getCurrentViewedScan() {
+        return getLiveScan() + (currentFrame - totalFrames);
     }
 
     private int getSecondsUntilRefresh() {
@@ -782,19 +809,24 @@ public class WarnGen {
 
     private void resetState() {
         phase=0; dotAFrame=-1; dotBFrame=-1; dotCFrame=-1;
+        dotAScan=-1L; dotBScan=-1L; dotCScan=-1L;
         activeDotNumber = 1;
         velX=0; velY=0; dispVelX=0; dispVelY=0;
-        dispDotAX=0; dispDotAY=0; dispDotAFrame=-1;
-        dispDotBX=0; dispDotBY=0; dispDotBFrame=-1;
-        dispDotCX=0; dispDotCY=0; dispDotCFrame=-1;
+        dispDotAX=0; dispDotAY=0; dispDotAFrame=-1; dispDotAScan=-1L;
+        dispDotBX=0; dispDotBY=0; dispDotBFrame=-1; dispDotBScan=-1L;
+        dispDotCX=0; dispDotCY=0; dispDotCFrame=-1; dispDotCScan=-1L;
         dispActiveDotNumber = 1;
         polyCreated=false; polyVertexCount=0;
         selectedWatchCountyIds.clear();
         selectedWfoCountyIds.clear();
         countyHatchOverrides.clear();
+        cachedCountyLabelAnchors.clear();
+        cachedHatchDots.clear();
         draggingDotIdx=-1; draggingVertex=-1;
         freeDotX=0; freeDotY=0;
         placedGameTime=-1L; placedRadarScan=-1L;
+        countyLabelCacheDirty = true;
+        hatchDotsCacheDirty = true;
 
         editingServerWarningId = null;
         editingExpiresTimeMs = 0L;
@@ -864,10 +896,11 @@ public class WarnGen {
         observedWind = false;
         additionalReports = false;
         selectedLocations = 1;
-        torselectedCTAs = 2;
+        torselectedCTAs.clear();
+        torselectedCTAs.add(2);
         selectedCTAs.clear();
         selectedCTAs.add(1);
-        torselectedSpecialCTAs = 0;
+        torselectedSpecialCTAs.clear();
         selectedSpecialCTAs.clear();
         selectedMiscCTAs.clear();
         reportToLaw = false;
@@ -965,9 +998,68 @@ public class WarnGen {
             g.drawString(font, lbl, tx + 1, ty, BLACK, false);
             g.drawString(font, lbl, tx, ty - 1, BLACK, false);
             g.drawString(font, lbl, tx, ty + 1, BLACK, false);
-
             g.drawString(font, lbl, tx, ty, WHITE, false);
+
+            String subLbl = "Middle-click me to immediately create a polygon";
+            float subScale = 0.72f;
+            int subX = (int) (tx / subScale);
+            int subY = (int) ((ty + fh(font) + 2) / subScale);
+            g.pose().pushMatrix();
+            g.pose().scale(subScale, subScale);
+            g.drawString(font, subLbl, subX - 1, subY, BLACK, false);
+            g.drawString(font, subLbl, subX + 1, subY, BLACK, false);
+            g.drawString(font, subLbl, subX, subY - 1, BLACK, false);
+            g.drawString(font, subLbl, subX, subY + 1, BLACK, false);
+            g.drawString(font, subLbl, subX, subY, 0xFFCCCCCC, false);
+            g.pose().popMatrix();
         }
+    }
+
+    private void createInstantGenericPolygon() {
+        double cx = activeDotX();
+        double cy = activeDotY();
+        long viewedScan = getCurrentViewedScan();
+
+        dotAX = cx;
+        dotAY = cy;
+        dotBX = cx;
+        dotBY = cy;
+        dotCX = cx;
+        dotCY = cy;
+        dotAFrame = currentFrame;
+        dotAScan = viewedScan;
+        dotBFrame = currentFrame;
+        dotBScan = viewedScan;
+        activeDotNumber = 1;
+
+        velX = 10.0;
+        velY = 0.0;
+        dispVelX = velX;
+        dispVelY = velY;
+        dispDotAX = dotAX;
+        dispDotAY = dotAY;
+        dispDotAFrame = dotAFrame;
+        dispDotAScan = dotAScan;
+        dispDotBX = dotBX;
+        dispDotBY = dotBY;
+        dispDotBFrame = dotBFrame;
+        dispDotBScan = dotBScan;
+        dispActiveDotNumber = 1;
+
+        double halfW = POLY_HALF_W_START;
+        double halfL = Math.max(POLY_HALF_W_END, warningDurationMinutes * 4 * 10.0 * POLY_LENGTH_SCALE * 0.5);
+
+        polyXs[0] = cx - halfW; polyYs[0] = cy - halfW;
+        polyXs[1] = cx + halfL; polyYs[1] = cy - halfL * 0.65;
+        polyXs[2] = cx + halfL; polyYs[2] = cy + halfL * 0.65;
+        polyXs[3] = cx - halfW; polyYs[3] = cy + halfW;
+
+        polyVertexCount = 4;
+        polyCreated = true;
+        phase = 4;
+        countyHatchOverrides.clear();
+        countyLabelCacheDirty = true;
+        hatchDotsCacheDirty = true;
     }
 
     private void drawOutlinedLine(GuiGraphics g, int x0, int y0, int x1, int y1) {
@@ -988,56 +1080,53 @@ public class WarnGen {
     private void renderVector(GuiGraphics g, Font font) {
         if (dispVelX == 0 && dispVelY == 0) return;
         int framesUntilExpiry = (int) (warningDurationMinutes * 4 * VECTOR_LENGTH_SCALE);
-        double dist = Math.sqrt(dispVelX*dispVelX + dispVelY*dispVelY);
+        double dist = Math.sqrt(dispVelX * dispVelX + dispVelY * dispVelY);
         if (dist == 0) return;
-        double nx = -dispVelX/dist, ny = -dispVelY/dist;
+        double nx = dispVelX / dist, ny = dispVelY / dist;
         double perpX = -ny, perpY = nx;
 
-        int baseFrame = (dispActiveDotNumber == 3) ? dispDotCFrame : Math.max(dispDotAFrame, dispDotBFrame);
-        double startX = dispDotAX + (baseFrame - dispDotAFrame) * dispVelX;
-        double startY = dispDotAY + (baseFrame - dispDotAFrame) * dispVelY;
+        long latestObsScan = (dispActiveDotNumber == 3) ? dispDotCScan : Math.max(dispDotAScan, dispDotBScan);
+        long headScan = Math.max(getLiveScan(), latestObsScan);
+        double startX = dispDotAX + (headScan - dispDotAScan) * dispVelX;
+        double startY = dispDotAY + (headScan - dispDotAScan) * dispVelY;
 
-        double sx1 = worldToScreenX(startX);
-        double sy1 = worldToScreenY(startY);
-        double endX = startX - dispVelX * framesUntilExpiry;
-        double endY = startY - dispVelY * framesUntilExpiry;
+        double lineStartX = startX - dispVelX;
+        double lineStartY = startY - dispVelY;
+        double sx1 = worldToScreenX(lineStartX);
+        double sy1 = worldToScreenY(lineStartY);
+        double endX = startX + dispVelX * framesUntilExpiry;
+        double endY = startY + dispVelY * framesUntilExpiry;
         double sxExp = worldToScreenX(endX);
         double syExp = worldToScreenY(endY);
         drawOutlinedLine(g, (int)sx1, (int)sy1, (int)sxExp, (int)syExp);
 
-        if (dispActiveDotNumber == 3) {
-            double hx = dispDotAX + dispVelX;
-            double hy = dispDotAY + dispVelY;
-            double shx = worldToScreenX(hx);
-            double shy = worldToScreenY(hy);
-            drawOutlinedLine(g, (int)(shx-perpX*6), (int)(shy-perpY*6), (int)(shx+perpX*6), (int)(shy+perpY*6));
-        }
-
-        for (int f = 1; f <= framesUntilExpiry; f++) {
-            double hx = startX - dispVelX * f;
-            double hy = startY - dispVelY * f;
+        for (int f = -1; f <= framesUntilExpiry; f++) {
+            double hx = startX + dispVelX * f;
+            double hy = startY + dispVelY * f;
             if (Math.abs(hx) > 20000 || Math.abs(hy) > 20000) continue;
             double shx = worldToScreenX(hx);
             double shy = worldToScreenY(hy);
-            drawOutlinedLine(g, (int)(shx-perpX*5), (int)(shy-perpY*5), (int)(shx+perpX*5), (int)(shy+perpY*5));
+            double tickHalf = (f == 0) ? 6.5 : 5.0;
+            drawOutlinedLine(g, (int)(shx - perpX * tickHalf), (int)(shy - perpY * tickHalf),
+                    (int)(shx + perpX * tickHalf), (int)(shy + perpY * tickHalf));
         }
 
-        double bx = sxExp - nx*10, by2 = syExp - ny*10;
-        drawOutlinedLine(g, (int)sxExp, (int)syExp, (int)(bx+perpX*6), (int)(by2+perpY*6));
-        drawOutlinedLine(g, (int)sxExp, (int)syExp, (int)(bx-perpX*6), (int)(by2-perpY*6));
-        drawOutlinedLine(g, (int)(bx+perpX*6), (int)(by2+perpY*6), (int)(bx-perpX*6), (int)(by2-perpY*6));
+        double bx = sxExp - nx * 10, by2 = syExp - ny * 10;
+        drawOutlinedLine(g, (int)sxExp, (int)syExp, (int)(bx + perpX * 6), (int)(by2 + perpY * 6));
+        drawOutlinedLine(g, (int)sxExp, (int)syExp, (int)(bx - perpX * 6), (int)(by2 - perpY * 6));
+        drawOutlinedLine(g, (int)(bx + perpX * 6), (int)(by2 + perpY * 6), (int)(bx - perpX * 6), (int)(by2 - perpY * 6));
 
         if (polyCreated) {
             if (warnedAreaVisible) renderPolygonDots(g, font);
-            for (int i=0; i<polyVertexCount; i++) {
-                int next=(i+1)%polyVertexCount;
+            for (int i = 0; i < polyVertexCount; i++) {
+                int next = (i + 1) % polyVertexCount;
                 double sx_i = worldToScreenX(polyXs[i]);
                 double sy_i = worldToScreenY(polyYs[i]);
                 double sx_next = worldToScreenX(polyXs[next]);
                 double sy_next = worldToScreenY(polyYs[next]);
                 drawOutlinedLine(g, (int)sx_i, (int)sy_i, (int)sx_next, (int)sy_next);
             }
-            for (int i=0; i<polyVertexCount; i++) {
+            for (int i = 0; i < polyVertexCount; i++) {
                 double sx = worldToScreenX(polyXs[i]);
                 double sy = worldToScreenY(polyYs[i]);
                 drawVertexTriangle(g, (int)sx, (int)sy);
@@ -1046,77 +1135,111 @@ public class WarnGen {
     }
 
     private void renderPolygonDots(GuiGraphics g, Font font) {
-        List<WorldCanvasData.County> cwaCounties = isSpcCycloneMode()
-                ? WorldMapTerrainCache.getClientCounties()
-                : WorldMapTerrainCache.getJurisdictionalCounties();
-
-        int[] screenXs = new int[polyVertexCount];
-        int[] screenYs = new int[polyVertexCount];
-        for (int i = 0; i < polyVertexCount; i++) {
-            screenXs[i] = (int) worldToScreenX(polyXs[i]);
-            screenYs[i] = (int) worldToScreenY(polyYs[i]);
+        double targetWorldStep = 12.0 / Math.max(0.05, radarZoom);
+        double worldStep = 25.0;
+        while (worldStep < targetWorldStep) {
+            worldStep *= 2.0;
+        }
+        while (worldStep > targetWorldStep * 2.0 && worldStep > 25.0) {
+            worldStep *= 0.5;
         }
 
-        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE;
-        int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
-        for (int i = 0; i < polyVertexCount; i++) {
-            minX = Math.min(minX, screenXs[i]);
-            maxX = Math.max(maxX, screenXs[i]);
-            minY = Math.min(minY, screenYs[i]);
-            maxY = Math.max(maxY, screenYs[i]);
-        }
+        if (hatchDotsCacheDirty || Math.abs(worldStep - cachedHatchWorldStep) > 1e-6) {
+            cachedHatchDots.clear();
+            cachedHatchWorldStep = worldStep;
+            hatchDotsCacheDirty = false;
 
-        int countyCount = cwaCounties.size();
-        double[] cMinX = new double[countyCount];
-        double[] cMaxX = new double[countyCount];
-        double[] cMinZ = new double[countyCount];
-        double[] cMaxZ = new double[countyCount];
-        for (int c = 0; c < countyCount; c++) {
-            WorldCanvasData.County county = cwaCounties.get(c);
-            List<WorldCanvasData.Vertex> verts = county.vertices;
-            double x0 = Double.POSITIVE_INFINITY, x1 = Double.NEGATIVE_INFINITY;
-            double z0 = Double.POSITIVE_INFINITY, z1 = Double.NEGATIVE_INFINITY;
-            for (WorldCanvasData.Vertex v : verts) {
-                if (v.x() < x0) x0 = v.x();
-                if (v.x() > x1) x1 = v.x();
-                if (v.z() < z0) z0 = v.z();
-                if (v.z() > z1) z1 = v.z();
+            List<WorldCanvasData.County> cwaCounties = isSpcCycloneMode()
+                    ? WorldMapTerrainCache.getClientCounties()
+                    : WorldMapTerrainCache.getJurisdictionalCounties();
+
+            double polyMinWx = Double.POSITIVE_INFINITY, polyMaxWx = Double.NEGATIVE_INFINITY;
+            double polyMinWz = Double.POSITIVE_INFINITY, polyMaxWz = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < polyVertexCount; i++) {
+                if (polyXs[i] < polyMinWx) polyMinWx = polyXs[i];
+                if (polyXs[i] > polyMaxWx) polyMaxWx = polyXs[i];
+                if (polyYs[i] < polyMinWz) polyMinWz = polyYs[i];
+                if (polyYs[i] > polyMaxWz) polyMaxWz = polyYs[i];
             }
-            cMinX[c] = x0;
-            cMaxX[c] = x1;
-            cMinZ[c] = z0;
-            cMaxZ[c] = z1;
 
-            if (!isSpcCycloneMode() && getCountyHatchOverride(county.id) == CountyHatchOverride.FORCE_FULL) {
-                minX = Math.min(minX, (int) Math.floor(worldToScreenX(x0)));
-                maxX = Math.max(maxX, (int) Math.ceil(worldToScreenX(x1)));
-                minY = Math.min(minY, (int) Math.floor(worldToScreenY(z0)));
-                maxY = Math.max(maxY, (int) Math.ceil(worldToScreenY(z1)));
+            double boundsMinWx = polyMinWx;
+            double boundsMaxWx = polyMaxWx;
+            double boundsMinWz = polyMinWz;
+            double boundsMaxWz = polyMaxWz;
+
+            int totalCounties = cwaCounties.size();
+            List<WorldCanvasData.County> activeCounties = new ArrayList<>();
+            double[] cMinX = new double[totalCounties];
+            double[] cMaxX = new double[totalCounties];
+            double[] cMinZ = new double[totalCounties];
+            double[] cMaxZ = new double[totalCounties];
+            CountyHatchOverride[] cOverrides = new CountyHatchOverride[totalCounties];
+
+            int activeCount = 0;
+            for (WorldCanvasData.County county : cwaCounties) {
+                List<WorldCanvasData.Vertex> verts = county.vertices;
+                if (verts.size() < 3) continue;
+
+                CountyHatchOverride ov = isSpcCycloneMode()
+                        ? CountyHatchOverride.AUTO
+                        : getCountyHatchOverride(county.id);
+
+                double x0 = Double.POSITIVE_INFINITY, x1 = Double.NEGATIVE_INFINITY;
+                double z0 = Double.POSITIVE_INFINITY, z1 = Double.NEGATIVE_INFINITY;
+                for (WorldCanvasData.Vertex v : verts) {
+                    double vx = v.x(), vz = v.z();
+                    if (vx < x0) x0 = vx;
+                    if (vx > x1) x1 = vx;
+                    if (vz < z0) z0 = vz;
+                    if (vz > z1) z1 = vz;
+                }
+
+                boolean overlapsPoly = !(x1 < polyMinWx || x0 > polyMaxWx || z1 < polyMinWz || z0 > polyMaxWz);
+                if (!overlapsPoly && ov != CountyHatchOverride.FORCE_FULL) {
+                    continue;
+                }
+
+                if (ov == CountyHatchOverride.FORCE_FULL) {
+                    if (x0 < boundsMinWx) boundsMinWx = x0;
+                    if (x1 > boundsMaxWx) boundsMaxWx = x1;
+                    if (z0 < boundsMinWz) boundsMinWz = z0;
+                    if (z1 > boundsMaxWz) boundsMaxWz = z1;
+                }
+
+                activeCounties.add(county);
+                cMinX[activeCount] = x0;
+                cMaxX[activeCount] = x1;
+                cMinZ[activeCount] = z0;
+                cMaxZ[activeCount] = z1;
+                cOverrides[activeCount] = ov;
+                activeCount++;
             }
-        }
 
-        minX = Math.max(0, minX);
-        maxX = Math.min(mapWidth, maxX);
-        minY = Math.max(mapAreaY, minY);
-        maxY = Math.min(mapAreaY + mapHeight, maxY);
+            if (activeCount > 0) {
+                double startWx = Math.floor(boundsMinWx / worldStep) * worldStep;
+                double startWz = Math.floor(boundsMinWz / worldStep) * worldStep;
 
-        int gridMinX = (minX / DOT_SPACING) * DOT_SPACING;
-        int gridMinY = (minY / DOT_SPACING) * DOT_SPACING;
-
-        for (int y = gridMinY; y <= maxY; y += DOT_SPACING) {
-            double wy = screenToWorldY(y);
-            for (int x = gridMinX; x <= maxX; x += DOT_SPACING) {
-                boolean inPoly = pointInPolygonScreen(x, y, screenXs, screenYs);
-                double wx = screenToWorldX(x);
-                if (isSpcCycloneMode()) {
-                    if (inPoly && !isPointInCwa(wx, wy, cwaCounties, cMinX, cMaxX, cMinZ, cMaxZ)) {
-                        g.fill(x, y, x + 1, y + 1, WHITE);
-                    }
-                } else if (!cwaCounties.isEmpty()) {
-                    if (isPointInWarnedArea(wx, wy, cwaCounties, cMinX, cMaxX, cMinZ, cMaxZ, inPoly)) {
-                        g.fill(x, y, x + 1, y + 1, WHITE);
+                for (double wz = startWz; wz <= boundsMaxWz; wz += worldStep) {
+                    for (double wx = startWx; wx <= boundsMaxWx; wx += worldStep) {
+                        boolean inPoly = pointInPolygon(wx, wz);
+                        if (isSpcCycloneMode()) {
+                            if (inPoly && !isPointInCwa(wx, wz, activeCounties, cMinX, cMaxX, cMinZ, cMaxZ)) {
+                                cachedHatchDots.add(new double[]{wx, wz});
+                            }
+                        } else if (isPointInWarnedAreaFast(wx, wz, activeCounties, activeCount, cMinX, cMaxX, cMinZ, cMaxZ, cOverrides, inPoly)) {
+                            cachedHatchDots.add(new double[]{wx, wz});
+                        }
                     }
                 }
+            }
+        }
+
+        for (int i = 0, n = cachedHatchDots.size(); i < n; i++) {
+            double[] pt = cachedHatchDots.get(i);
+            int sx = (int) Math.round(worldToScreenX(pt[0]));
+            int sy = (int) Math.round(worldToScreenY(pt[1]));
+            if (sx >= 0 && sx < mapWidth && sy >= mapAreaY && sy < mapAreaY + mapHeight) {
+                g.fill(sx, sy, sx + 1, sy + 1, WHITE);
             }
         }
 
@@ -1129,11 +1252,22 @@ public class WarnGen {
         List<WorldCanvasData.County> warned = getWarnedJurisdictionalCounties();
         if (warned.isEmpty()) return;
 
+        if (countyLabelCacheDirty) {
+            cachedCountyLabelAnchors.clear();
+            for (WorldCanvasData.County county : warned) {
+                double[] anchor = findCountyWLabelAnchor(county);
+                if (anchor != null) {
+                    cachedCountyLabelAnchors.put(county.id, anchor);
+                }
+            }
+            countyLabelCacheDirty = false;
+        }
+
         int wWidth = font.width("W");
         int wHeight = fh(font);
 
         for (WorldCanvasData.County county : warned) {
-            double[] anchor = findCountyWLabelAnchor(county);
+            double[] anchor = cachedCountyLabelAnchors.get(county.id);
             if (anchor == null) continue;
             int sx = (int) Math.round(worldToScreenX(anchor[0])) - wWidth / 2;
             int sy = (int) Math.round(worldToScreenY(anchor[1])) - wHeight / 2;
@@ -1144,6 +1278,24 @@ public class WarnGen {
             g.drawString(font, "W", sx, sy + 1, BLACK, false);
             g.drawString(font, "W", sx, sy, WHITE, false);
         }
+    }
+
+    private boolean isPointInWarnedAreaFast(double wx, double wz,
+                                            List<WorldCanvasData.County> counties, int count,
+                                            double[] cMinX, double[] cMaxX, double[] cMinZ, double[] cMaxZ,
+                                            CountyHatchOverride[] overrides, boolean inPoly) {
+        for (int c = 0; c < count; c++) {
+            if (wx < cMinX[c] || wx > cMaxX[c] || wz < cMinZ[c] || wz > cMaxZ[c]) continue;
+            CountyHatchOverride ov = overrides[c];
+            if (ov == CountyHatchOverride.EXCLUDED) continue;
+            if (ov == CountyHatchOverride.AUTO && !inPoly) continue;
+
+            WorldCanvasData.County county = counties.get(c);
+            if (pointInCounty(wx, wz, county.vertices)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private double[] findCountyWLabelAnchor(WorldCanvasData.County county) {
@@ -1758,24 +1910,24 @@ public class WarnGen {
             cy += 4;
             g.drawString(font, "CALLS TO ACTION (CHOOSE 1 OR MORE)", cx, cy, PANEL_TITLE, false);
             cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 0, "**TOR EMERGENCY CTA** (CATASTROPHIC Tag use only)", "tcta_0"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 1, "TOR Replaces Severe Thunderstorm Warning",          "tcta_1"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 2, "Default safety rules - includes mobile homes",      "tcta_2"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 3, "Default safety rules for urban - no mobile homes",  "tcta_3"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 4, "Safety rules for motorists",                        "tcta_4"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 5, "Rain wrapped tornado",                              "tcta_5"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 6, "Tornadoes at night",                                "tcta_6"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 7, "Large/Violent tornado",                             "tcta_7"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs == 8, "Report Svr Wx to Law Enforcement Agency",           "tcta_8"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs.contains(0), "**TOR EMERGENCY CTA** (CATASTROPHIC Tag use only)", "tcta_0"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs.contains(1), "TOR Replaces Severe Thunderstorm Warning",          "tcta_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs.contains(2), "Default safety rules - includes mobile homes",      "tcta_2"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs.contains(3), "Default safety rules for urban - no mobile homes",  "tcta_3"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs.contains(4), "Safety rules for motorists",                        "tcta_4"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs.contains(5), "Rain wrapped tornado",                              "tcta_5"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs.contains(6), "Tornadoes at night",                                "tcta_6"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs.contains(7), "Large/Violent tornado",                             "tcta_7"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedCTAs.contains(8), "Report Svr Wx to Law Enforcement Agency",           "tcta_8"); cy += fh(font) + 2;
 
             cy += 4;
             g.drawString(font, "SPECIAL CASE CALLS TO ACTION", cx, cy, PANEL_TITLE, false);
             cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 1, "Squall line tornadoes",             "tscta_1"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 2, "Over Water - boaters seek shelter", "tscta_2"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 3, "Wind driven hail indicated",        "tscta_3"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 4, "Wind driven hail observed",         "tscta_4"); cy += fh(font) + 2;
-            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs == 5, "Torrential rainfall",               "tscta_5"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs.contains(1), "Squall line tornadoes",             "tscta_1"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs.contains(2), "Over Water - boaters seek shelter", "tscta_2"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs.contains(3), "Wind driven hail indicated",        "tscta_3"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs.contains(4), "Wind driven hail observed",         "tscta_4"); cy += fh(font) + 2;
+            drawListOption(g, font, cx, cy, listWidth, torselectedSpecialCTAs.contains(5), "Torrential rainfall",               "tscta_5"); cy += fh(font) + 2;
         }
         else if (activeProd == 1) {
             cy += 4;
@@ -2095,6 +2247,7 @@ public class WarnGen {
                     polyYs[polyVertexCount] = worldY;
                     polyVertexCount++;
                     polyCreated = (polyVertexCount >= 3);
+                    hatchDotsCacheDirty = true;
                     if (polyCreated) {
                         double cx = 0, cz = 0;
                         for (int i = 0; i < polyVertexCount; i++) {
@@ -2121,6 +2274,15 @@ public class WarnGen {
             if (!insideOpenPanel && toggleWarnCountyAt(worldX, worldY)) {
                 return true;
             }
+        }
+
+        double dotHitRadius = 15 / radarZoom;
+        boolean canInteractDot = !isSpcWatchMode() && !isWfoCountyProduct();
+        if (button == 2 && canInteractDot && (open || phase >= 1) && selectedEditMode != 0
+                && Math.abs(worldX - activeDotX()) <= dotHitRadius
+                && Math.abs(worldY - activeDotY()) <= dotHitRadius) {
+            createInstantGenericPolygon();
+            return true;
         }
 
         if (button == 2 && polyCreated && (isSpcCycloneMode() || selectedEditMode != 1)) {
@@ -2220,6 +2382,7 @@ public class WarnGen {
                             } else if (isSpcWatchMode()) {
                                 polyCreated = false;
                                 polyVertexCount = 0;
+                                hatchDotsCacheDirty = true;
                             }
                             return true;
                         }
@@ -2352,11 +2515,17 @@ public class WarnGen {
                         if (id.equals("eobs_2")) { observedWind = !observedWind; return true; }
                         if (id.equals("additional_reports") || id.equals("ar_1")) { additionalReports = !additionalReports; return true; }
                         if (id.startsWith("tcta_")) {
-                            torselectedCTAs = Integer.parseInt(id.substring(5));
+                            int idx = Integer.parseInt(id.substring(5));
+                            if (!torselectedCTAs.remove(idx)) {
+                                torselectedCTAs.add(idx);
+                            }
                             return true;
                         }
                         if (id.startsWith("tscta_")) {
-                            torselectedSpecialCTAs = Integer.parseInt(id.substring(6));
+                            int idx = Integer.parseInt(id.substring(6));
+                            if (!torselectedSpecialCTAs.remove(idx)) {
+                                torselectedSpecialCTAs.add(idx);
+                            }
                             return true;
                         }
                         if (id.startsWith("cta_")) {
@@ -2472,19 +2641,22 @@ public class WarnGen {
         if (draggingVertex >= 0 && polyCreated) {
             polyXs[draggingVertex] = wx;
             polyYs[draggingVertex] = wy;
+            hatchDotsCacheDirty = true;
             return true;
         }
 
         if (draggingDotIdx == 0) {
             dragCurrentX = wx;
             dragCurrentY = wy;
+            long viewedScan = getCurrentViewedScan();
 
             switch (phase) {
                 case 1 -> {
-                    if (currentFrame != dotAFrame) {
+                    if (viewedScan != dotAScan) {
                         dotBX = wx;
                         dotBY = wy;
                         dotBFrame = currentFrame;
+                        dotBScan = viewedScan;
                         activeDotNumber = 2;
                         updateVelocity();
                     } else {
@@ -2493,29 +2665,30 @@ public class WarnGen {
                     }
                 }
                 case 2, 4 -> {
-                    if (currentFrame == dotAFrame) {
+                    if (viewedScan == dotAScan) {
                         dotAX = wx;
                         dotAY = wy;
                         updateVelocity();
-                    } else if (activeDotNumber == 3 && currentFrame == dotCFrame) {
+                    } else if (activeDotNumber == 3 && viewedScan == dotCScan) {
                         dotCX = wx;
                         dotCY = wy;
-                        int df = dotCFrame - dotAFrame;
-                        if (df > 0) {
+                        long df = dotCScan - dotAScan;
+                        if (df != 0) {
                             velX = (dotCX - dotAX) / (double) df;
                             velY = (dotCY - dotAY) / (double) df;
                         }
-                    } else if (currentFrame == dotBFrame) {
+                    } else if (viewedScan == dotBScan) {
                         dotBX = wx;
                         dotBY = wy;
                         updateVelocity();
-                    } else if (currentFrame > dotBFrame) {
+                    } else if (viewedScan > dotBScan && viewedScan != dotAScan) {
                         dotCX = wx;
                         dotCY = wy;
                         dotCFrame = currentFrame;
+                        dotCScan = viewedScan;
                         activeDotNumber = 3;
-                        int df = dotCFrame - dotAFrame;
-                        if (df > 0) {
+                        long df = dotCScan - dotAScan;
+                        if (df != 0) {
                             velX = (dotCX - dotAX) / (double) df;
                             velY = (dotCY - dotAY) / (double) df;
                         }
@@ -2523,6 +2696,7 @@ public class WarnGen {
                         dotBX = wx;
                         dotBY = wy;
                         dotBFrame = currentFrame;
+                        dotBScan = viewedScan;
                         updateVelocity();
                     }
                 }
@@ -2537,24 +2711,29 @@ public class WarnGen {
     }
 
     public void mouseReleased() {
+        if (draggingVertex >= 0) {
+            countyLabelCacheDirty = true;
+            hatchDotsCacheDirty = true;
+        }
         if (draggingDotIdx == 0) {
+            long viewedScan = getCurrentViewedScan();
             if (phase == 0) {
                 dotAX = freeDotX; dotAY = freeDotY;
                 dotBX = freeDotX; dotBY = freeDotY;
                 dotCX = freeDotX; dotCY = freeDotY;
                 dotAFrame = currentFrame;
+                dotAScan = viewedScan;
                 phase = 1;
                 activeDotNumber = 1;
                 placedGameTime = getCurrentGameTime();
                 placedRadarScan = lastRadarScan;
-                prevFrame();
             } else if (phase == 1) {
                 double distMoved = Math.hypot(dotBX - dotAX, dotBY - dotAY);
-                if (currentFrame != dotAFrame && distMoved >= MIN_DRAG_DIST) {
+                if (dotBScan != -1L && dotBScan != dotAScan && distMoved >= MIN_DRAG_DIST) {
                     phase = 2;
                     dispVelX = velX; dispVelY = velY;
-                    dispDotAX = dotAX; dispDotAY = dotAY; dispDotAFrame = dotAFrame;
-                    dispDotBX = dotBX; dispDotBY = dotBY; dispDotBFrame = dotBFrame;
+                    dispDotAX = dotAX; dispDotAY = dotAY; dispDotAFrame = dotAFrame; dispDotAScan = dotAScan;
+                    dispDotBX = dotBX; dispDotBY = dotBY; dispDotBFrame = dotBFrame; dispDotBScan = dotBScan;
                     dispActiveDotNumber = activeDotNumber;
 
                     createPolygon();
@@ -2569,13 +2748,14 @@ public class WarnGen {
                     dotBX = dotAX;
                     dotBY = dotAY;
                     dotBFrame = -1;
+                    dotBScan = -1L;
                     activeDotNumber = 1;
                 }
             } else if (phase == 2 || phase == 4) {
                 dispVelX = velX; dispVelY = velY;
-                dispDotAX = dotAX; dispDotAY = dotAY; dispDotAFrame = dotAFrame;
-                dispDotBX = dotBX; dispDotBY = dotBY; dispDotBFrame = dotBFrame;
-                dispDotCX = dotCX; dispDotCY = dotCY; dispDotCFrame = dotCFrame;
+                dispDotAX = dotAX; dispDotAY = dotAY; dispDotAFrame = dotAFrame; dispDotAScan = dotAScan;
+                dispDotBX = dotBX; dispDotBY = dotBY; dispDotBFrame = dotBFrame; dispDotBScan = dotBScan;
+                dispDotCX = dotCX; dispDotCY = dotCY; dispDotCFrame = dotCFrame; dispDotCScan = dotCScan;
                 dispActiveDotNumber = activeDotNumber;
                 phase = 4;
             } else if (phase == 3) {
@@ -2594,18 +2774,21 @@ public class WarnGen {
         double velDist = Math.sqrt(velX * velX + velY * velY);
         if (velDist == 0) return;
 
-        int baseFrame = (activeDotNumber == 3) ? dotCFrame : Math.max(dotAFrame, dotBFrame);
-        double startX = dotAX + (baseFrame - dotAFrame) * velX;
-        double startY = dotAY + (baseFrame - dotAFrame) * velY;
+        long latestObsScan = (activeDotNumber == 3) ? dotCScan : Math.max(dotAScan, dotBScan);
+        long headScan = Math.max(getLiveScan(), latestObsScan);
+        double currentHashX = dotAX + (headScan - dotAScan) * velX;
+        double currentHashY = dotAY + (headScan - dotAScan) * velY;
+
+        double sx = currentHashX - velX;
+        double sy = currentHashY - velY;
 
         double polyLength = velDist * framesUntilExpiry * POLY_LENGTH_SCALE;
-        double nx = -velX / velDist, ny = -velY / velDist;
+        double nx = velX / velDist, ny = velY / velDist;
         double perpX = -ny, perpY = nx;
         double pixelAhead = Math.max(velDist * 0.5, polyLength * 0.05);
 
-        double sx = startX, sy = startY;
-        double ex = startX + nx * (polyLength + pixelAhead);
-        double ey = startY + ny * (polyLength + pixelAhead);
+        double ex = currentHashX + nx * (polyLength + pixelAhead);
+        double ey = currentHashY + ny * (polyLength + pixelAhead);
 
         double startWidth = (selectedTrackType == 1) ? lineHalfWidth : POLY_HALF_W_START;
 
@@ -2618,20 +2801,26 @@ public class WarnGen {
         polyCreated = true;
         countyHatchOverrides.clear();
         dispVelX = velX; dispVelY = velY;
-        dispDotAX = dotAX; dispDotAY = dotAY; dispDotAFrame = dotAFrame;
-        dispDotBX = dotBX; dispDotBY = dotBY; dispDotBFrame = dotBFrame;
-        dispDotCX = dotCX; dispDotCY = dotCY; dispDotCFrame = dotCFrame;
+        dispDotAX = dotAX; dispDotAY = dotAY; dispDotAFrame = dotAFrame; dispDotAScan = dotAScan;
+        dispDotBX = dotBX; dispDotBY = dotBY; dispDotBFrame = dotBFrame; dispDotBScan = dotBScan;
+        dispDotCX = dotCX; dispDotCY = dotCY; dispDotCFrame = dotCFrame; dispDotCScan = dotCScan;
         dispActiveDotNumber = activeDotNumber;
+        countyLabelCacheDirty = true;
+        hatchDotsCacheDirty = true;
     }
 
     private void insertVertex(int idx, double x, double y) {
         for(int i=polyVertexCount;i>idx;i--){polyXs[i]=polyXs[i-1];polyYs[i]=polyYs[i-1];}
         polyXs[idx]=x; polyYs[idx]=y; polyVertexCount++;
+        countyLabelCacheDirty = true;
+        hatchDotsCacheDirty = true;
     }
 
     private void removeVertex(int idx) {
         for(int i=idx;i<polyVertexCount-1;i++){polyXs[i]=polyXs[i+1];polyYs[i]=polyYs[i+1];}
         polyVertexCount--;
+        countyLabelCacheDirty = true;
+        hatchDotsCacheDirty = true;
     }
 
     private boolean pointInPolygon(double px, double py) {
@@ -2655,7 +2844,7 @@ public class WarnGen {
         return switch(phase) {
             case 0, 3 -> freeDotX;
             case 1 -> dotAX;
-            default -> dotAX + (currentFrame - dotAFrame) * velX;
+            default -> dotAX + (getCurrentViewedScan() - dotAScan) * velX;
         };
     }
 
@@ -2663,12 +2852,12 @@ public class WarnGen {
         return switch(phase) {
             case 0, 3 -> freeDotY;
             case 1 -> dotAY;
-            default -> dotAY + (currentFrame - dotAFrame) * velY;
+            default -> dotAY + (getCurrentViewedScan() - dotAScan) * velY;
         };
     }
 
     private void updateVelocity() {
-        int df = dotBFrame - dotAFrame;
+        long df = dotBScan - dotAScan;
         if (df == 0) return;
         velX = (double)(dotBX - dotAX) / df;
         velY = (double)(dotBY - dotAY) / df;
@@ -3197,6 +3386,8 @@ public class WarnGen {
             polyYs[i] = firstRing.get(i)[1];
         }
         countyHatchOverrides.clear();
+        countyLabelCacheDirty = true;
+        hatchDotsCacheDirty = true;
     }
 
     private List<double[]> simplifyPolygonVertices(List<double[]> poly, int maxVerts) {

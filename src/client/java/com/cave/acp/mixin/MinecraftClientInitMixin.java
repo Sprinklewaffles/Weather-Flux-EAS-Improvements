@@ -43,6 +43,7 @@ public abstract class MinecraftClientInitMixin {
     @Unique private static BlockPos acp$broadcasterPos = BlockPos.ZERO;
     @Unique private static boolean acp$spcMode = false;
     @Unique private static boolean acp$canToggleSpc = false;
+    @Unique private static int acp$wfoLevel = 0;
     @Unique private static String acp$jurisName = "Local NWS Office";
     @Unique private static List<String> acp$selectedCountyIds = new ArrayList<>();
     @Unique private static int acp$autoWarnGenMode = BroadcasterAwipsData.AUTO_WARN_ON;
@@ -57,11 +58,6 @@ public abstract class MinecraftClientInitMixin {
     @Unique private static Button acp$editJurisBtn;
     @Unique private static Button acp$autoWarnBtn;
     @Unique private static final List<AbstractWidget> acp$terminalWidgets = new ArrayList<>();
-
-    @Unique
-    private static boolean acp$canEditCurrentBroadcaster() {
-        return !acp$spcMode || acp$canToggleSpc;
-    }
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void cave$registerClientReceivers(GameConfig gameConfig, CallbackInfo ci) {
@@ -86,6 +82,7 @@ public abstract class MinecraftClientInitMixin {
 
         BroadcasterAwipsClientNetwork.setListener(payload -> {
             acp$canToggleSpc = payload.canToggleSpc();
+            acp$wfoLevel = payload.wfoLevel();
             if (payload.pos() != null && !payload.pos().equals(BlockPos.ZERO)) {
                 acp$broadcasterPos = payload.pos();
                 acp$spcMode = payload.spcMode();
@@ -101,6 +98,9 @@ public abstract class MinecraftClientInitMixin {
                 if (acp$broadcasterModeBtn != null) {
                     acp$broadcasterModeBtn.setMessage(Component.literal(acp$getBroadcasterModeLabel()));
                     acp$broadcasterModeBtn.active = acp$canToggleSpc;
+                }
+                if (acp$editJurisBtn != null) {
+                    acp$editJurisBtn.active = !acp$spcMode && acp$canEditCurrentBroadcaster();
                 }
                 if (acp$autoWarnBtn != null) {
                     acp$autoWarnBtn.setMessage(Component.literal(acp$getAutoWarnLabel(160)));
@@ -234,6 +234,8 @@ public abstract class MinecraftClientInitMixin {
 
         int tabsY = acp$getField(screen, "tabsY", (screen.height / 2) - 82);
         int wfX = acp$getField(screen, "x", (screen.width / 2) - 130);
+        boolean canEditBroadcaster = acp$canEditCurrentBroadcaster();
+
         buttons.removeIf(w -> {
             if (w == acp$broadcasterModeBtn || w == acp$editJurisBtn || w == acp$autoWarnBtn
                     || w == acp$drawerToggleBtn || acp$terminalWidgets.contains(w)) {
@@ -253,10 +255,17 @@ public abstract class MinecraftClientInitMixin {
                 for (Field f : c.getDeclaredFields()) {
                     f.setAccessible(true);
                     Object val = f.get(screen);
-                    if (val instanceof net.minecraft.client.gui.components.EditBox box && box.getY() < tabsY + 55) {
-                        box.visible = false;
-                        box.active = false;
-                        box.setFocused(false);
+                    if (val instanceof net.minecraft.client.gui.components.EditBox box) {
+                        if (box.getY() < tabsY + 55) {
+                            box.visible = false;
+                            box.active = false;
+                            box.setFocused(false);
+                        } else {
+                            box.active = canEditBroadcaster;
+                            if (!canEditBroadcaster) {
+                                box.setFocused(false);
+                            }
+                        }
                     }
                 }
             }
@@ -273,6 +282,8 @@ public abstract class MinecraftClientInitMixin {
                 w.setX(wfX);
                 w.setWidth(260);
                 w.active = false;
+            } else if (!txt.equalsIgnoreCase("Done") && !txt.equalsIgnoreCase("Close")) {
+                w.active = canEditBroadcaster;
             }
         }
 
@@ -310,7 +321,6 @@ public abstract class MinecraftClientInitMixin {
         int panelW = bounds[2];
         boolean compactDrawer = bounds[4] == 1;
         boolean showPanelBody = !compactDrawer || acp$drawerExpanded;
-        boolean canEditBroadcaster = acp$canEditCurrentBroadcaster();
 
         if (acp$drawerToggleBtn == null || !buttons.contains(acp$drawerToggleBtn)) {
             acp$drawerToggleBtn = Button.builder(Component.literal("AWIPS \u25B8"), b -> {
@@ -328,7 +338,7 @@ public abstract class MinecraftClientInitMixin {
         int btnW = panelW - 12;
         if (acp$editJurisBtn == null || !buttons.contains(acp$editJurisBtn)) {
             acp$editJurisBtn = Button.builder(Component.literal("Edit Jurisdiction Map"), b -> {
-                if (!acp$spcMode && !acp$broadcasterPos.equals(BlockPos.ZERO)) {
+                if (!acp$spcMode && acp$canEditCurrentBroadcaster() && !acp$broadcasterPos.equals(BlockPos.ZERO)) {
                     client.setScreen(new JurisdictionMapScreen(
                             screen,
                             acp$broadcasterPos,
@@ -344,7 +354,7 @@ public abstract class MinecraftClientInitMixin {
         acp$editJurisBtn.setWidth(btnW);
         acp$editJurisBtn.setMessage(Component.literal(panelW < 145 ? "Edit Juris." : "Edit Jurisdiction Map"));
         acp$editJurisBtn.visible = showPanelBody && !acp$spcMode;
-        acp$editJurisBtn.active = showPanelBody && !acp$spcMode;
+        acp$editJurisBtn.active = showPanelBody && !acp$spcMode && canEditBroadcaster;
 
         int autoWarnY = acp$spcMode ? (panelY + 40) : (panelY + 61);
         if (acp$autoWarnBtn == null || !buttons.contains(acp$autoWarnBtn)) {
@@ -466,6 +476,14 @@ public abstract class MinecraftClientInitMixin {
                 tw.render(g, mouseX, mouseY, partialTick);
             }
         }
+    }
+
+    @Unique
+    private static boolean acp$canEditCurrentBroadcaster() {
+        if (acp$spcMode) {
+            return acp$canToggleSpc;
+        }
+        return acp$wfoLevel >= BroadcasterAwipsData.WFO_LEVEL_MANAGER;
     }
 
     @Unique

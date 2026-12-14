@@ -30,6 +30,15 @@ public abstract class RadarWarningsMixin {
     @Unique
     private static int acp$lastManualSignature = 0;
 
+    @Unique
+    private static List<RadarWarnings.WarnPoly> acp$lastBaseRef = null;
+
+    @Unique
+    private static List<RadarWarnings.WarnPoly> acp$cachedCombined = Collections.emptyList();
+
+    @Unique
+    private static int acp$cachedCombinedSig = 0;
+
     @Inject(
             method = "get(Ljava/util/List;Ljava/util/List;Ljava/util/List;FJ)Ljava/util/List;",
             at = @At("HEAD"),
@@ -43,13 +52,7 @@ public abstract class RadarWarningsMixin {
             long gameTime,
             CallbackInfoReturnable<List<RadarWarnings.WarnPoly>> cir
     ) {
-        List<IssuedWarning> active = IssuedWarningsManager.getInstance().getActiveWarnings();
-        int sig = active.size();
-        for (IssuedWarning w : active) {
-            sig = 31 * sig + System.identityHashCode(w);
-        }
-        sig = 31 * sig + BroadcasterAwipsClientNetwork.getSuppressedCountyIds().hashCode();
-        sig = 31 * sig + (BroadcasterAwipsClientNetwork.isSpcAutoWatchSuppressed() ? 1 : 0);
+        int sig = acp$computeSignature();
         if (sig != acp$lastManualSignature) {
             acp$lastManualSignature = sig;
             lastCompute = Long.MIN_VALUE;
@@ -71,6 +74,13 @@ public abstract class RadarWarningsMixin {
             CallbackInfoReturnable<List<RadarWarnings.WarnPoly>> cir
     ) {
         List<RadarWarnings.WarnPoly> base = cir.getReturnValue();
+        int sig = acp$lastManualSignature;
+
+        if (base == acp$lastBaseRef && sig == acp$cachedCombinedSig) {
+            cir.setReturnValue(acp$cachedCombined);
+            return;
+        }
+
         List<RadarWarnings.WarnPoly> combined = new ArrayList<>();
 
         Set<String> suppressedCounties = BroadcasterAwipsClientNetwork.getSuppressedCountyIds();
@@ -79,7 +89,7 @@ public abstract class RadarWarningsMixin {
         if (base != null) {
             for (RadarWarnings.WarnPoly wp : base) {
                 if (wp == null) continue;
-                boolean isAutoWatch = (getWarnPolyColor(wp) == RadarWarnings.WATCH_COLOR);
+                boolean isAutoWatch = (wp.argb() == RadarWarnings.WATCH_COLOR);
                 if (isAutoWatch && spcWatchSuppressed) {
                     continue;
                 }
@@ -147,7 +157,28 @@ public abstract class RadarWarningsMixin {
             }
         }
 
-        cir.setReturnValue(combined);
+        acp$lastBaseRef = base;
+        acp$cachedCombinedSig = sig;
+        acp$cachedCombined = Collections.unmodifiableList(combined);
+        cir.setReturnValue(acp$cachedCombined);
+    }
+
+    @Unique
+    private static int acp$computeSignature() {
+        List<IssuedWarning> active = IssuedWarningsManager.getInstance().getActiveWarnings();
+        int sig = active.size();
+        for (IssuedWarning w : active) {
+            sig = 31 * sig + System.identityHashCode(w);
+            sig = 31 * sig + w.getProductType();
+            sig = 31 * sig + w.getWarningColor();
+            double[] xs = w.getPolygonXs();
+            if (xs != null) {
+                sig = 31 * sig + xs.length;
+            }
+        }
+        sig = 31 * sig + BroadcasterAwipsClientNetwork.getSuppressedCountyIds().hashCode();
+        sig = 31 * sig + (BroadcasterAwipsClientNetwork.isSpcAutoWatchSuppressed() ? 1 : 0);
+        return sig;
     }
 
     @Unique
@@ -226,7 +257,7 @@ public abstract class RadarWarningsMixin {
         double dist = Math.hypot(x1 - x0, z1 - z0);
         if (dist < 1.0) return;
 
-        int steps = Math.max(1, (int) Math.ceil(dist / 8.0));
+        int steps = Math.max(1, (int) Math.ceil(dist / 24.0));
         boolean inRun = false;
         double runX0 = 0, runZ0 = 0;
 
@@ -297,7 +328,7 @@ public abstract class RadarWarningsMixin {
         if (spanZ < 4.0) return;
 
         int fillArgb = (baseColor & 0x00FFFFFF) | 0x26000000;
-        double stepZ = Math.max(12.0, spanZ / 48.0);
+        double stepZ = Math.max(32.0, spanZ / 16.0);
         List<Double> nodes = new ArrayList<>(16);
 
         for (double scanZ = minZ + stepZ * 0.5; scanZ < maxZ; scanZ += stepZ) {
@@ -337,7 +368,7 @@ public abstract class RadarWarningsMixin {
                                                           double x0, double x1, double scanZ, int fillArgb,
                                                           List<WorldCanvasData.County> counties) {
         double spanX = x1 - x0;
-        int steps = Math.max(1, (int) Math.ceil(spanX / 8.0));
+        int steps = Math.max(1, (int) Math.ceil(spanX / 24.0));
         boolean inRun = false;
         double runStartX = x0;
 
@@ -380,8 +411,8 @@ public abstract class RadarWarningsMixin {
         double len = Math.hypot(dx, dz);
         if (len < 1.0) return;
 
-        double dashWorld = 48.0;
-        double gapWorld = 32.0;
+        double dashWorld = 96.0;
+        double gapWorld = 64.0;
         double step = dashWorld + gapWorld;
 
         for (double d = 0.0; d < len; d += step) {
@@ -397,23 +428,5 @@ public abstract class RadarWarningsMixin {
                     color
             ));
         }
-    }
-
-    @Unique
-    private static int getWarnPolyColor(RadarWarnings.WarnPoly wp) {
-        try {
-            return (int) wp.getClass().getMethod("argb").invoke(wp);
-        } catch (Throwable ignored) {
-        }
-        try {
-            for (java.lang.reflect.Field f : wp.getClass().getDeclaredFields()) {
-                if (f.getType() == int.class) {
-                    f.setAccessible(true);
-                    return f.getInt(wp);
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return 0;
     }
 }

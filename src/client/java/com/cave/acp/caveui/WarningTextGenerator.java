@@ -47,6 +47,29 @@ public class WarningTextGenerator {
         return 0;
     }
 
+    private String extractDisplayOfficeName(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "Hazelton";
+        }
+        String stripped = raw.replaceAll("\\s*\\[K[A-Za-z]{3}\\]\\s*$", "").trim();
+        return stripped.isEmpty() ? "Hazelton" : stripped;
+    }
+
+    private String extractCustomOffice3(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "HAZ";
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[K([A-Za-z]{3})\\]\\s*$").matcher(raw.trim());
+        if (m.find()) {
+            return m.group(1).toUpperCase(Locale.ROOT);
+        }
+        String lettersOnly = raw.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]", "");
+        if (lettersOnly.length() >= 3) {
+            return lettersOnly.substring(0, 3);
+        }
+        return (lettersOnly + "XXX").substring(0, 3);
+    }
+
     public String generateWarningText() {
         List<WorldCanvasData.County> impactedCounties = findImpactedCounties();
         List<WorldCanvasData.Town> impactedTowns = findImpactedTowns();
@@ -152,10 +175,23 @@ public class WarningTextGenerator {
         if (hostWfo == null || hostWfo.isBlank()) {
             hostWfo = WorldMapTerrainCache.getClientJurisName();
         }
-        if (hostWfo == null || hostWfo.isBlank()) {
-            return "Hazelton";
+        return extractDisplayOfficeName(hostWfo);
+    }
+
+    private String getSiteName() {
+        if (warnGen.isSpcWatchMode()) {
+            return "Storm Prediction Center " + toTitleCase(resolveSpcOfficeName());
         }
-        return hostWfo.trim();
+        String raw = WorldMapTerrainCache.getClientJurisName();
+        return toTitleCase(extractDisplayOfficeName(raw));
+    }
+
+    private String getOffice3LetterCode() {
+        String raw = BroadcasterAwipsClientNetwork.getBoundJurisName();
+        if (raw == null || raw.isBlank()) {
+            raw = WorldMapTerrainCache.getClientJurisName();
+        }
+        return extractCustomOffice3(raw);
     }
 
     private String generateSpcWatchBulletin(List<WorldCanvasData.County> impactedCounties) {
@@ -180,10 +216,7 @@ public class WarningTextGenerator {
 
         String spcOffice = resolveSpcOfficeName();
         String spcOfficeUpper = spcOffice.toUpperCase(Locale.ROOT);
-        String lettersOnly = spcOfficeUpper.replaceAll("[^A-Z]", "");
-        String spcOffice3 = lettersOnly.length() >= 3
-                ? lettersOnly.substring(0, 3)
-                : (lettersOnly + "XXX").substring(0, 3);
+        String spcOffice3 = getOffice3LetterCode();
         String spcOffice4 = "K" + spcOffice3;
 
         String baseWatchName = getSpcBaseWatchName();
@@ -640,17 +673,6 @@ public class WarningTextGenerator {
         return out.toString();
     }
 
-    private String getSiteName() {
-        if (warnGen.isSpcWatchMode()) {
-            return "Storm Prediction Center " + toTitleCase(resolveSpcOfficeName());
-        }
-        String raw = WorldMapTerrainCache.getClientJurisName();
-        if (raw == null || raw.isBlank()) {
-            return "Hazelton";
-        }
-        return toTitleCase(raw.trim());
-    }
-
     private String toTitleCase(String input) {
         String[] parts = input.toLowerCase(Locale.ROOT).split("\\s+");
         StringBuilder sb = new StringBuilder();
@@ -663,18 +685,6 @@ public class WarningTextGenerator {
             }
         }
         return sb.toString();
-    }
-
-    private String getOffice3LetterCode() {
-        String raw = WorldMapTerrainCache.getClientJurisName();
-        if (raw == null || raw.isBlank()) {
-            return "HAZ";
-        }
-        String lettersOnly = raw.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]", "");
-        if (lettersOnly.length() >= 3) {
-            return lettersOnly.substring(0, 3);
-        }
-        return (lettersOnly + "XXX").substring(0, 3);
     }
 
     private String getHeader(List<WorldCanvasData.County> impactedCounties) {
@@ -1356,21 +1366,21 @@ public class WarningTextGenerator {
 
     private String getTornadoWarningCTAs() {
         List<String> ctas = new ArrayList<>();
-        if (isTornadoEmergency() || warnGen.torselectedCTAs == 0) {
+        if (isTornadoEmergency() || warnGen.torselectedCTAs.contains(0)) {
             ctas.add("To repeat, a large, extremely dangerous and potentially deadly tornado is on the ground. To protect your life, TAKE COVER NOW! Move to a basement or an interior room on the lowest floor of a sturdy building. Avoid windows. If you are outdoors, in a mobile home, or in a vehicle, move to the closest substantial shelter and protect yourself from flying debris.");
         } else {
             ctas.add("Move quickly to a safe shelter such as an interior room...a basement...or an underground shelter.");
         }
 
-        if (warnGen.torselectedCTAs == 2) {
+        if (warnGen.torselectedCTAs.contains(2)) {
             ctas.add("Light structures will not provide adequate shelter from this tornado. Move to the nearest sturdy building and enter an interior room on the lowest floor.");
-        } else if (warnGen.torselectedCTAs == 3) {
+        } else if (warnGen.torselectedCTAs.contains(3)) {
             ctas.add("Move to an interior room on the lowest floor of a sturdy building. Avoid windows.");
         }
 
-        if (warnGen.torselectedSpecialCTAs == 1) {
+        if (warnGen.torselectedSpecialCTAs.contains(1)) {
             ctas.add("Intense thunderstorm lines can produce brief tornadoes and widespread significant wind damage.");
-        } else if (warnGen.torselectedSpecialCTAs == 2) {
+        } else if (warnGen.torselectedSpecialCTAs.contains(2)) {
             ctas.add("If on or near the water...get away and move to shore immediately.");
         }
 

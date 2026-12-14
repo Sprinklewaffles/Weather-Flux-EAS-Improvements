@@ -369,6 +369,34 @@ public final class AwipsCavePlugin implements ModInitializer {
                                             )
                                     )
                             )
+                            .then(Commands.literal("wfo")
+                                    .then(Commands.argument("player", EntityArgument.player())
+                                            .then(Commands.argument("level", IntegerArgumentType.integer(0, 3))
+                                                    .executes(ctx -> {
+                                                        ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+                                                        int level = IntegerArgumentType.getInteger(ctx, "level");
+                                                        BroadcasterAwipsData.setWfoLevel(target.getUUID(), level);
+                                                        BlockPos boundPos = BroadcasterAwipsData.findBoundBroadcasterForPlayer(target.getUUID());
+                                                        BroadcasterAwipsNetwork.sendSyncToPlayer(target, boundPos);
+
+                                                        String desc = switch (level) {
+                                                            case 1 -> "Level 1 (Issue Warnings)";
+                                                            case 2 -> "Level 2 (Issue Warnings + Custom SPS)";
+                                                            case 3 -> "Level 3 (Place/Manage WFO Broadcaster + Assign Level 1)";
+                                                            default -> "Level 0 (Revoked)";
+                                                        };
+
+                                                        ctx.getSource().sendSuccess(() -> Component.literal(
+                                                                "§aSet WFO permission for " + target.getGameProfile().name() + " to §f" + desc + "§a."
+                                                        ), true);
+                                                        target.sendSystemMessage(Component.literal(
+                                                                "§b[EAS Improvements] Your WFO permission is now §f" + desc + "§b."
+                                                        ));
+                                                        return 1;
+                                                    })
+                                            )
+                                    )
+                            )
                             .then(Commands.literal("town")
                                     .then(Commands.literal("create")
                                             .then(Commands.argument("name", StringArgumentType.string())
@@ -1199,6 +1227,16 @@ public final class AwipsCavePlugin implements ModInitializer {
             }
 
             if (stack.getItem() instanceof BlockItem blockItem && (Object) blockItem.getBlock() instanceof EasBroadcasterBlock easBlock) {
+                if (!world.isClientSide() && player instanceof ServerPlayer serverPlayer) {
+                    if (!BroadcasterAwipsData.canPlayerManageWfoBroadcaster(serverPlayer.getUUID())
+                            && !BroadcasterAwipsData.hasSpcRole(serverPlayer.getUUID())) {
+                        serverPlayer.sendSystemMessage(Component.literal(
+                                "§c[EAS Improvements] You need WFO Level 3 permission to place an EAS Broadcaster."
+                        ));
+                        return InteractionResult.FAIL;
+                    }
+                }
+
                 BlockPlaceContext placeCtx = new BlockPlaceContext(player, hand, stack, hitResult);
                 BlockPos targetPos = placeCtx.getClickedPos().immutable();
 
@@ -1240,7 +1278,7 @@ public final class AwipsCavePlugin implements ModInitializer {
                         if (!existingCfg.spcMode) {
                             if (globalSpc != null) {
                                 serverPlayer.sendSystemMessage(Component.literal(
-                                        "§c[EAS Improvements] Another WFO already owns the server's only SPC broadcaster at " + globalSpc.toShortString() + "."
+                                        "§c[EAS Improvements] Another WFO already owns the world's only SPC broadcaster at " + globalSpc.toShortString() + "."
                                 ));
                                 return InteractionResult.FAIL;
                             }
@@ -1292,6 +1330,35 @@ public final class AwipsCavePlugin implements ModInitializer {
                             }
                         }
                     }
+                } else {
+                    if (world.isClientSide()) {
+                        return InteractionResult.SUCCESS;
+                    }
+                    if (world instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer) {
+                        if (!BroadcasterAwipsData.canPlayerManageWfoBroadcaster(serverPlayer.getUUID())) {
+                            serverPlayer.sendSystemMessage(Component.literal(
+                                    "§c[EAS Improvements] You need WFO Level 3 permission to place a new WFO EAS Broadcaster."
+                            ));
+                            return InteractionResult.FAIL;
+                        }
+
+                        BlockState placeState = buildBroadcasterPlacementState(easBlock, placeCtx);
+                        if (serverLevel.setBlock(targetPos, placeState, Block.UPDATE_ALL)) {
+                            easBlock.setPlacedBy(serverLevel, targetPos, placeState, serverPlayer, stack);
+                            if (!serverPlayer.getAbilities().instabuild) {
+                                stack.shrink(1);
+                            }
+                            SoundType sound = placeState.getSoundType();
+                            serverLevel.playSound(null, targetPos, sound.getPlaceSound(), SoundSource.BLOCKS,
+                                    (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+
+                            BroadcasterAwipsData.getOrCreate(targetPos);
+                            for (ServerPlayer online : serverLevel.getServer().getPlayerList().getPlayers()) {
+                                BroadcasterAwipsNetwork.sendSyncToPlayer(online, targetPos);
+                            }
+                            return InteractionResult.SUCCESS;
+                        }
+                    }
                 }
             }
 
@@ -1300,7 +1367,19 @@ public final class AwipsCavePlugin implements ModInitializer {
 
         PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
             if (!world.isClientSide() && (Object) state.getBlock() instanceof EasBroadcasterBlock && world instanceof ServerLevel serverLevel) {
+                BlockPos spcBefore = BroadcasterAwipsData.findActiveSpcBroadcasterPos();
                 BroadcasterAwipsData.onBroadcasterRemoved(serverLevel, pos.immutable());
+                BlockPos spcAfter = BroadcasterAwipsData.findActiveSpcBroadcasterPos();
+
+                boolean spcConvertedToWfo = (spcBefore != null && !spcBefore.equals(pos.immutable()) && spcAfter == null);
+                if (spcConvertedToWfo && player instanceof ServerPlayer serverPlayer) {
+                    String newWfoName = BroadcasterAwipsData.getEffectiveBroadcasterName(spcBefore);
+                    serverPlayer.sendSystemMessage(Component.literal(
+                            "§e[EAS Improvements] Host WFO broadcaster was broken; SPC broadcaster at "
+                                    + spcBefore.toShortString() + " assumed WFO §f" + newWfoName + "§e."
+                    ));
+                }
+
                 for (ServerPlayer online : serverLevel.getServer().getPlayerList().getPlayers()) {
                     BlockPos boundPos = BroadcasterAwipsData.findBoundBroadcasterForPlayer(online.getUUID());
                     BroadcasterAwipsNetwork.sendSyncToPlayer(online, boundPos);
