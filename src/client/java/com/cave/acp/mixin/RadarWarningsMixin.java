@@ -87,10 +87,17 @@ public abstract class RadarWarningsMixin {
         boolean spcWatchSuppressed = BroadcasterAwipsClientNetwork.isSpcAutoWatchSuppressed();
 
         if (base != null) {
+            List<WorldCanvasData.County> allCounties = WorldMapTerrainCache.getClientCounties();
             for (RadarWarnings.WarnPoly wp : base) {
                 if (wp == null) continue;
                 boolean isAutoWatch = (wp.argb() == RadarWarnings.WATCH_COLOR);
-                if (isAutoWatch && spcWatchSuppressed) {
+                if (isAutoWatch) {
+                    if (spcWatchSuppressed) {
+                        continue;
+                    }
+                    if (!allCounties.isEmpty()) {
+                        addPerCountyAutoWatchPolys(combined, wp, allCounties, suppressedCounties);
+                    }
                     continue;
                 }
                 if (!suppressedCounties.isEmpty() && isAutoPolyInSuppressedJurisdiction(wp, suppressedCounties)) {
@@ -164,6 +171,74 @@ public abstract class RadarWarningsMixin {
     }
 
     @Unique
+    private static void addPerCountyAutoWatchPolys(
+            List<RadarWarnings.WarnPoly> out,
+            RadarWarnings.WarnPoly watchPoly,
+            List<WorldCanvasData.County> allCounties,
+            Set<String> suppressedCounties
+    ) {
+        double[] xs = watchPoly.xs();
+        double[] zs = watchPoly.zs();
+        if (xs == null || zs == null) return;
+        int len = Math.min(xs.length, zs.length);
+        if (len < 3) return;
+
+        List<double[]> validPts = new ArrayList<>(len);
+        for (int i = 0; i < len; i++) {
+            if (!Double.isNaN(xs[i]) && !Double.isNaN(zs[i])) {
+                validPts.add(new double[]{xs[i], zs[i]});
+            }
+        }
+        if (validPts.size() < 3) return;
+
+        int color = watchPoly.argb();
+        for (WorldCanvasData.County county : allCounties) {
+            if (suppressedCounties.contains(county.id) || county.vertices.size() < 3) continue;
+
+            boolean overlaps = false;
+            double sumX = 0.0, sumZ = 0.0;
+            for (WorldCanvasData.Vertex v : county.vertices) {
+                sumX += v.x();
+                sumZ += v.z();
+                if (pointInWarnPoly(v.x(), v.z(), validPts)) {
+                    overlaps = true;
+                    break;
+                }
+            }
+            if (!overlaps) {
+                double cx = sumX / county.vertices.size();
+                double cz = sumZ / county.vertices.size();
+                if (pointInWarnPoly(cx, cz, validPts)) {
+                    overlaps = true;
+                }
+            }
+            if (!overlaps) {
+                for (double[] pt : validPts) {
+                    if (pointInCountyVerts(pt[0], pt[1], county.vertices)) {
+                        overlaps = true;
+                        break;
+                    }
+                }
+            }
+            if (!overlaps) continue;
+
+            int n = county.vertices.size();
+            double[] cxs = new double[n];
+            double[] czs = new double[n];
+            for (int i = 0; i < n; i++) {
+                cxs[i] = county.vertices.get(i).x();
+                czs[i] = county.vertices.get(i).z();
+            }
+
+            addTranslucentWatchFill(out, cxs, czs, 0, n, color, false, List.of());
+            for (int i = 0; i < n; i++) {
+                int next = (i + 1) % n;
+                addDashedEdge(out, cxs[i], czs[i], cxs[next], czs[next], color);
+            }
+        }
+    }
+
+    @Unique
     private static int acp$computeSignature() {
         List<IssuedWarning> active = IssuedWarningsManager.getInstance().getActiveWarnings();
         int sig = active.size();
@@ -171,9 +246,16 @@ public abstract class RadarWarningsMixin {
             sig = 31 * sig + System.identityHashCode(w);
             sig = 31 * sig + w.getProductType();
             sig = 31 * sig + w.getWarningColor();
+            if (w.getWarningText() != null) {
+                sig = 31 * sig + w.getWarningText().hashCode();
+            }
             double[] xs = w.getPolygonXs();
+            double[] zs = w.getPolygonYs();
             if (xs != null) {
-                sig = 31 * sig + xs.length;
+                sig = 31 * sig + java.util.Arrays.hashCode(xs);
+            }
+            if (zs != null) {
+                sig = 31 * sig + java.util.Arrays.hashCode(zs);
             }
         }
         sig = 31 * sig + BroadcasterAwipsClientNetwork.getSuppressedCountyIds().hashCode();
