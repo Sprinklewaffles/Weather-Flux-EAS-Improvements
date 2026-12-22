@@ -4,7 +4,7 @@
   "version": "${version}",
   "name": "Weather Flux EAS Improvements",
   "description": "A mod that improves Weather Flux's EAS system",
-  "authors": ["Sprinkle_Waffles", "DignansOut"],
+  "authors": ["Jxzt4lph4 (DignansOut)", "Sprinkle_Waffles"],
   "license": "All Rights Reserved",
   "environment": "*",
   "entrypoints": {

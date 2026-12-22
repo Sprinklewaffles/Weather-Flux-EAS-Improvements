@@ -322,6 +322,32 @@ public abstract class MinecraftClientInitMixin {
         boolean compactDrawer = bounds[4] == 1;
         boolean showPanelBody = !compactDrawer || acp$drawerExpanded;
 
+        boolean blockUnderlyingControls = compactDrawer && acp$drawerExpanded;
+        if (acp$broadcasterModeBtn != null) {
+            acp$broadcasterModeBtn.visible = !blockUnderlyingControls;
+            acp$broadcasterModeBtn.active = !blockUnderlyingControls && acp$canToggleSpc;
+        }
+
+        for (AbstractWidget w : buttons) {
+            if (w == acp$broadcasterModeBtn || w == acp$editJurisBtn || w == acp$autoWarnBtn
+                    || w == acp$drawerToggleBtn || acp$terminalWidgets.contains(w)) {
+                continue;
+            }
+            String txt = w.getMessage().getString().trim();
+            if (txt.equalsIgnoreCase("Done") || txt.equalsIgnoreCase("Close")) {
+                continue;
+            }
+            if (blockUnderlyingControls) {
+                w.visible = false;
+                w.active = false;
+            } else {
+                w.visible = true;
+                if (!txt.equalsIgnoreCase("Settings")) {
+                    w.active = canEditBroadcaster;
+                }
+            }
+        }
+
         if (acp$drawerToggleBtn == null || !buttons.contains(acp$drawerToggleBtn)) {
             acp$drawerToggleBtn = Button.builder(Component.literal("AWIPS \u25B8"), b -> {
                 acp$drawerExpanded = !acp$drawerExpanded;
@@ -421,6 +447,13 @@ public abstract class MinecraftClientInitMixin {
             return;
         }
 
+        if (compactDrawer) {
+            g.fill(0, 0, screen.width, screen.height, 0xA0000000);
+        }
+        g.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xFF161B22);
+        g.renderOutline(panelX, panelY, panelW, panelH, 0xFF4B5563);
+        g.fill(panelX + 1, panelY + 1, panelX + panelW - 1, panelY + 3, 0xFF38B6FF);
+
         g.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xF0161B22);
         g.renderOutline(panelX, panelY, panelW, panelH, 0xFF4B5563);
         g.fill(panelX + 1, panelY + 1, panelX + panelW - 1, panelY + 3, 0xFF38B6FF);
@@ -446,8 +479,10 @@ public abstract class MinecraftClientInitMixin {
         g.fill(panelX + 5, dividerY, panelX + panelW - 5, dividerY + 1, 0xFF3B4450);
         g.drawString(font, "Bound Laptops (" + acp$terminals.size() + ")", panelX + 6, listTitleY, 0xFFE6EDF3, true);
 
-        if (acp$terminals.isEmpty()) {
-            g.drawString(font, acp$synced ? "None bound" : "Syncing...", panelX + 6, listStartY + 1, 0xFF9CA3AF, true);
+        if (!(compactDrawer && acp$drawerExpanded)
+                && acp$broadcasterModeBtn != null
+                && acp$broadcasterModeBtn.visible) {
+            acp$broadcasterModeBtn.render(g, mouseX, mouseY, partialTick);
         } else {
             int maxRows = Math.min(3, acp$terminals.size());
             int nameMaxW = Math.max(36, panelW - 68);

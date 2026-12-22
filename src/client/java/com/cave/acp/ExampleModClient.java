@@ -11,10 +11,9 @@ import com.cave.acp.network.BroadcasterAwipsNetwork;
 import com.cave.acp.network.CaveNetwork;
 import com.cave.acp.network.SyncWarningsPacket;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 public final class ExampleModClient implements ClientModInitializer {
     @Override
@@ -43,25 +42,33 @@ public final class ExampleModClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(
                 BroadcasterAwipsNetwork.OpenHelpScreenPayload.TYPE,
                 (payload, context) -> {
-
                     context.client().execute(() -> {
-
                         if (payload.screenType() == 0) {
                             context.client().setScreen(
                                     new OpHelpScreen(context.client().screen)
                             );
-
                         } else if (payload.screenType() == 1) {
                             context.client().setScreen(
                                     new TownHelpScreen(context.client().screen)
                             );
                         }
-
                     });
-
                 }
         );
         AwipsCavePlugin.LOGGER.info("EAS Improvements Plugin client initialized");
+
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            if (client.isLocalServer()) {
+                return;
+            }
+            client.execute(() -> {
+                if (!ClientPlayNetworking.canSend(BroadcasterAwipsNetwork.RequestBroadcasterAwipsPayload.TYPE)) {
+                    handler.getConnection().disconnect(
+                            Component.literal("This server does not have the WeatherFlux EAS addon installed.")
+                    );
+                }
+            });
+        });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             client.execute(() -> {

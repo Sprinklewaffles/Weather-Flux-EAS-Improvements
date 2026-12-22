@@ -63,6 +63,10 @@ public class WarningTextScreen {
         this.screenHeight = screenHeight;
         this.issuanceHelper = new WarningIssuanceHelper(generator.getWarnGen());
 
+        clampPanelBounds();
+        this.panelX = Math.max(0, (int) ((screenWidth - panelW * PANEL_SCALE) / 2.0f));
+        this.panelY = Math.max(0, (int) ((screenHeight - panelH * PANEL_SCALE) / 2.0f));
+
         WarnGen wg = generator.getWarnGen();
         boolean canCustomSps = com.cave.acp.BroadcasterAwipsClientNetwork.hasWfoLevel(
                 com.cave.acp.BroadcasterAwipsData.WFO_LEVEL_CUSTOM_SPS
@@ -93,6 +97,19 @@ public class WarningTextScreen {
 
     private int getCustomEditorHeight() {
         return customSpsEditable ? 104 : 0;
+    }
+
+    private void clampPanelBounds() {
+        int maxW = Math.max(240, (int) ((screenWidth - 12) / PANEL_SCALE));
+        int maxH = Math.max(160, (int) ((screenHeight - 12) / PANEL_SCALE));
+
+        panelW = clamp(panelW, 240, maxW);
+        panelH = clamp(panelH, 160, maxH);
+
+        int maxScreenX = Math.max(0, (int) (screenWidth - panelW * PANEL_SCALE));
+        int maxScreenY = Math.max(0, (int) (screenHeight - panelH * PANEL_SCALE));
+        panelX = clamp(panelX, 0, maxScreenX);
+        panelY = clamp(panelY, 0, maxScreenY);
     }
 
     public void render(GuiGraphics g, int mouseX, int mouseY) {
@@ -127,19 +144,25 @@ public class WarningTextScreen {
 
         int contentTop = oy + TITLE_H + getCustomEditorHeight();
         int contentBottom = oy + panelH - 20;
+        int wrapW = Math.max(40, (contentRight - contentLeft) - 4);
 
         g.enableScissor(contentLeft, contentTop, contentRight, contentBottom);
         g.pose().pushMatrix();
         g.pose().translate(0, -scrollOffset);
 
         int ty = contentTop + 2;
-        String[] lines = warningText.split("\n");
-
-        for (String line : lines) {
-            if (ty + fh(this.font) > contentTop && ty < contentBottom) {
-                g.drawString(this.font, line, contentLeft + 2, ty, TEXT_NORMAL, false);
+        int lineH = fh(this.font);
+        for (String rawLine : warningText.split("\n", -1)) {
+            if (rawLine.isEmpty()) {
+                ty += lineH;
+                continue;
             }
-            ty += fh(this.font);
+            for (var wrapped : this.font.split(net.minecraft.network.chat.Component.literal(rawLine), wrapW)) {
+                if (ty + lineH > contentTop + scrollOffset && ty < contentBottom + scrollOffset) {
+                    g.drawString(this.font, wrapped, contentLeft + 2, ty, TEXT_NORMAL, false);
+                }
+                ty += lineH;
+            }
         }
 
         g.pose().popMatrix();
@@ -545,6 +568,7 @@ public class WarningTextScreen {
         if (resizingPanel) {
             double panelLX = (mouseX - panelX) / PANEL_SCALE;
             double panelLY = (mouseY - panelY) / PANEL_SCALE;
+            clampPanelBounds();
 
             if (resizeMode == 1 || resizeMode == 3) {
                 panelW = (int) Math.max(300, panelLX);
@@ -567,21 +591,34 @@ public class WarningTextScreen {
     }
 
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        int topOffset = TITLE_H + getCustomEditorHeight();
-        int contentLeft = (int)(panelX + CONTENT_X * PANEL_SCALE);
-        int contentTop = (int)(panelY + topOffset * PANEL_SCALE);
-        int contentW = (int)(panelW * PANEL_SCALE - 20);
-        int contentH = (int)((panelH - topOffset - 30) * PANEL_SCALE);
-        int contentRight = contentLeft + contentW;
-        int contentBottom = contentTop + contentH;
+        double panelLX = (mouseX - panelX) / PANEL_SCALE;
+        double panelLY = (mouseY - panelY) / PANEL_SCALE;
 
-        if (mouseX < contentLeft || mouseX > contentRight || mouseY < contentTop || mouseY > contentBottom) {
+        int contentLeft = CONTENT_X;
+        int contentRight = panelW - 10;
+        int contentTop = TITLE_H + getCustomEditorHeight();
+        int contentBottom = panelH - 20;
+
+        if (panelLX < contentLeft || panelLX > contentRight || panelLY < contentTop || panelLY > contentBottom) {
             return false;
         }
 
-        int maxScroll = Math.max(0, (warningText.split("\n").length * this.font.lineHeight) - contentH);
-        scrollOffset -= (int)(scrollY * 15);
-        scrollOffset = Math.max(0, Math.min(scrollOffset, maxScroll));
+        int wrapW = Math.max(40, (contentRight - contentLeft) - 4);
+        int wrappedLines = 0;
+        for (String rawLine : warningText.split("\n", -1)) {
+            if (rawLine.isEmpty()) {
+                wrappedLines++;
+            } else {
+                wrappedLines += this.font.split(net.minecraft.network.chat.Component.literal(rawLine), wrapW).size();
+            }
+        }
+
+        int viewH = contentBottom - contentTop;
+        int totalTextH = wrappedLines * this.font.lineHeight + 4;
+        int maxScroll = Math.max(0, totalTextH - viewH);
+
+        scrollOffset -= (int) (scrollY * 15);
+        scrollOffset = clamp(scrollOffset, 0, maxScroll);
         return true;
     }
 
