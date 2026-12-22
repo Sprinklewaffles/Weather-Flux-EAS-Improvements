@@ -64,7 +64,7 @@ public final class ExampleModClient implements ClientModInitializer {
             client.execute(() -> {
                 if (!ClientPlayNetworking.canSend(BroadcasterAwipsNetwork.RequestBroadcasterAwipsPayload.TYPE)) {
                     handler.getConnection().disconnect(
-                            Component.literal("This server does not have the WeatherFlux EAS addon installed.")
+                            Component.literal("This server does not have the Weather Flux EAS Improvements addon installed.")
                     );
                 }
             });
