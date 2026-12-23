@@ -54,3 +54,5 @@ Level 3: Everything in Level 2 + permission to place, edit, and manage a WFO bro
 
 ### [Join the discord!](https://discord.gg/72aZNtAdE3)
 Join the discord to report issues, make suggestions, and get development updates.
+
+### [CurseForge](https://www.curseforge.com/minecraft/mc-mods/weather-flux-eas-improvements)
