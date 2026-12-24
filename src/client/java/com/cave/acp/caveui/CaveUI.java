@@ -874,7 +874,6 @@ public class CaveUI extends Screen {
             switch (item) {
                 case "Reflectivity" -> radarMode = RadarMode.REFLECTIVITY;
                 case "Velocity"     -> radarMode = RadarMode.VELOCITY;
-                case "Wind Speed"   -> radarMode = RadarMode.WIND_SPEED;
                 case "Cloud Coverage" -> radarMode = RadarMode.CLOUD_COVERAGE;
                 case "CAPE"         -> radarMode = RadarMode.CAPE;
                 case "0-6 km Shear" -> radarMode = RadarMode.SHEAR;
