@@ -59,6 +59,7 @@ public class WarnGen {
     public int selectedOtherProduct = 4;
     public boolean otherDropdownOpen = false;
     public int selectedTrackType = 0;
+    public boolean isLineOfStorms = false;
     public int selectedEditMode = 2;
     public Set<Integer> selectedThreats = new HashSet<>();
     public boolean tornadoTag = false;
@@ -840,9 +841,59 @@ public class WarnGen {
         if (isWfoCountyProduct()) {
             return;
         }
+        if (!isSpcWatchMode() && selectedTrackType == 1) {
+            if (open) {
+                renderLineOfStormsPreview(g, font);
+            }
+            return;
+        }
         boolean showDot = !isSpcWatchMode();
         if (showDot && (open || phase >= 1)) renderDot(g, font);
         if (phase >= 2) renderVector(g, font);
+    }
+
+    private void renderLineOfStormsPreview(GuiGraphics g, Font font) {
+        double worldX = activeDotX();
+        double worldY = activeDotY();
+        int lineX = (int) worldToScreenX(worldX);
+        int centerY = (int) worldToScreenY(worldY);
+        int topY = (int) worldToScreenY(worldY - lineHalfWidth);
+        int bottomY = (int) worldToScreenY(worldY + lineHalfWidth);
+
+        g.fill(lineX - 1, topY, lineX + 2, bottomY, BLACK);
+        g.fill(lineX, topY, lineX + 1, bottomY, WHITE);
+
+        drawEndpointDot(g, lineX, topY);
+        drawEndpointDot(g, lineX, bottomY);
+
+        String label = "Drag line to storm";
+        int labelX = lineX + 10;
+        int labelY = centerY - fh(font) / 2;
+        g.drawString(font, label, labelX - 1, labelY, BLACK, false);
+        g.drawString(font, label, labelX + 1, labelY, BLACK, false);
+        g.drawString(font, label, labelX, labelY - 1, BLACK, false);
+        g.drawString(font, label, labelX, labelY + 1, BLACK, false);
+        g.drawString(font, label, labelX, labelY, WHITE, false);
+    }
+
+    private void drawEndpointDot(GuiGraphics g, int ix, int iy) {
+        int r = 3;
+        g.fill(ix - r, iy - r - 1, ix + r, iy + r + 1, BLACK);
+        g.fill(ix - r - 1, iy - r, ix + r + 1, iy + r, BLACK);
+        g.fill(ix - r, iy - r, ix + r, iy + r, WHITE);
+
+        if (open && selectedEditMode != 0) {
+            int rr = 7;
+            g.fill(ix - rr - 1, iy - rr - 1, ix + rr + 1, iy - rr + 2, BLACK);
+            g.fill(ix - rr - 1, iy + rr - 2, ix + rr + 1, iy + rr + 1, BLACK);
+            g.fill(ix - rr - 1, iy - rr - 1, ix - rr + 2, iy + rr + 1, BLACK);
+            g.fill(ix + rr - 2, iy - rr - 1, ix + rr + 1, iy + rr + 1, BLACK);
+
+            g.fill(ix - rr, iy - rr, ix + rr, iy - rr + 1, WHITE);
+            g.fill(ix - rr, iy + rr - 1, ix + rr, iy + rr, WHITE);
+            g.fill(ix - rr, iy - rr, ix - rr + 1, iy + rr, WHITE);
+            g.fill(ix + rr - 1, iy - rr, ix + rr, iy + rr, WHITE);
+        }
     }
 
     private void renderCyclonePolygonAndCursor(GuiGraphics g, Font font) {
@@ -889,6 +940,7 @@ public class WarnGen {
         selectedOtherProduct = 4;
         otherDropdownOpen = false;
         selectedTrackType = 0;
+        isLineOfStorms = false;
         selectedEditMode = 2;
         selectedThreats.clear();
         tornadoTag = false;
@@ -1565,7 +1617,7 @@ public class WarnGen {
         flatBtn(g, font, col1, rowY, 60, 14, "Reset", "reset_tracking");
 
         drawCheckbox(g, font, col2, rowY, selectedTrackType == 0, "Single Storm", "track_0");
-        drawCheckboxDisabled(g, font, col2, rowY + 14, false, "Line of Storms");
+        drawCheckbox(g, font, col2, rowY + 14, selectedTrackType == 1, "Line of Storms", "track_1");
 
         drawCheckbox(g, font, col3, rowY, selectedEditMode == 0, "Box", "edit_0");
         drawCheckbox(g, font, col3, rowY + 14, selectedEditMode == 1, "Track", "edit_1");
@@ -2277,7 +2329,7 @@ public class WarnGen {
         }
 
         double dotHitRadius = 15 / radarZoom;
-        boolean canInteractDot = !isSpcWatchMode() && !isWfoCountyProduct();
+        boolean canInteractDot = !isSpcWatchMode() && !isWfoCountyProduct() && selectedTrackType != 1;
         if (button == 2 && canInteractDot && (open || phase >= 1) && selectedEditMode != 0
                 && Math.abs(worldX - activeDotX()) <= dotHitRadius
                 && Math.abs(worldY - activeDotY()) <= dotHitRadius) {
@@ -2560,7 +2612,8 @@ public class WarnGen {
                         if (id.equals("report_law")) { reportToLaw = !reportToLaw; return true; }
                         if (id.equals("warned_visible")) { warnedAreaVisible = !warnedAreaVisible; return true; }
                         if (id.equals("reset_tracking")) { resetState(); return true; }
-                        if (id.equals("track_0")) { selectedTrackType = 0; return true; }
+                        if (id.equals("track_0")) { selectedTrackType = 0; isLineOfStorms = false; return true; }
+                        if (id.equals("track_1")) { selectedTrackType = 1; isLineOfStorms = true; if (phase == 0) { freeDotX = radarPanX; freeDotY = radarPanY; } return true; }
                         if (id.equals("edit_0")) { selectedEditMode = 0; return true; }
                         if (id.equals("edit_1")) { selectedEditMode = 1; return true; }
                         if (id.equals("edit_2")) { selectedEditMode = 2; return true; }
@@ -2573,7 +2626,7 @@ public class WarnGen {
         }
 
         double hitRadius = 15 / radarZoom;
-        boolean canDragDot = !isSpcWatchMode() && !isWfoCountyProduct();
+        boolean canDragDot = !isSpcWatchMode() && !isWfoCountyProduct() && selectedTrackType != 1;
         if (canDragDot && (open || phase >= 1) && selectedEditMode != 0
                 && Math.abs(worldX - activeDotX()) <= hitRadius
                 && Math.abs(worldY - activeDotY()) <= hitRadius) {
@@ -2912,6 +2965,8 @@ public class WarnGen {
         checkboxPositions.put(id, new int[]{x, y, 12 + font.width(label), 8});
     }
 
+
+    // I am going to keep this in case of future use
     private void drawCheckboxDisabled(GuiGraphics g, Font font, int x, int y, boolean checked, String label) {
         g.fill(x, y, x + 8, y + 8, PANEL_BDR);
         g.fill(x + 1, y + 1, x + 7, y + 7, PANEL_BG);
