@@ -963,6 +963,7 @@ public final class BroadcasterAwipsNetwork {
             case 15 -> upperWarningText.contains("HURRICANE WARNING")
                     ? "§4§lHURRICANE WARNING" + suffix
                     : "§d§lHURRICANE WATCH" + suffix;
+            case 16 -> "§e§lMESOSCALE DISCUSSION" + suffix;
             default -> "§b§lNWS WEATHER BULLETIN" + suffix;
         };
     }
@@ -1185,7 +1186,7 @@ public final class BroadcasterAwipsNetwork {
                 double[] finalPolyYs = payload.polyYs();
 
                 if (cfg.spcMode) {
-                    boolean isPolygonCyclone = (payload.productType() == 14 || payload.productType() == 15);
+                    boolean isPolygonCyclone = (payload.productType() == 14 || payload.productType() == 15 || payload.productType() == 16);
                     if (isPolygonCyclone) {
                         if (finalPolyXs == null || finalPolyYs == null || Math.min(finalPolyXs.length, finalPolyYs.length) < 3) {
                             sender.sendSystemMessage(Component.literal(
@@ -1343,7 +1344,7 @@ public final class BroadcasterAwipsNetwork {
                 double[] finalPolyYs = payload.polyYs();
 
                 if (cfg.spcMode) {
-                    boolean isPolygonCyclone = (payload.productType() == 14 || payload.productType() == 15);
+                    boolean isPolygonCyclone = (payload.productType() == 14 || payload.productType() == 15 || payload.productType() == 16);
                     if (isPolygonCyclone) {
                         if (finalPolyXs == null || finalPolyYs == null || Math.min(finalPolyXs.length, finalPolyYs.length) < 3) {
                             sender.sendSystemMessage(Component.literal(

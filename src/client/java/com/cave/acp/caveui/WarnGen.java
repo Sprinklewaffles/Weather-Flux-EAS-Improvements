@@ -101,6 +101,9 @@ public class WarnGen {
     public int selectedCycloneSurge = 1;
     public Set<Integer> selectedCycloneCTAs = new LinkedHashSet<>(List.of(0));
 
+    public int selectedMesoscaleDiscussionType = 0;
+    public int selectedMesoscaleDiscussionProbability = 5;
+
     private int     phase      = 0;
     private double  freeDotX, freeDotY;
     private double  dotAX, dotAY;
@@ -201,7 +204,7 @@ public class WarnGen {
     }
 
     public boolean isSpcCycloneMode() {
-        return isSpcWatchMode() && (selectedProduct == 4 || selectedProduct == 5);
+        return isSpcWatchMode() && (selectedProduct == 4 || selectedProduct == 5 || selectedProduct == 6);
     }
 
     public boolean isWfoCountyProduct() {
@@ -242,11 +245,12 @@ public class WarnGen {
                 case 13 -> 3;
                 case 14 -> 4;
                 case 15 -> 5;
+                case 16 -> 6;
                 default -> 1;
             };
             this.selectedWatchType = (w.getWfAlertCode() == 2) ? 1 : 0;
             this.selectedWatchCountyIds.clear();
-            if (prod != 14 && prod != 15) {
+            if (prod != 14 && prod != 15 && prod != 16) {
                 for (WorldCanvasData.County c : WorldMapTerrainCache.getClientCounties()) {
                     if (c.vertices.size() >= 3 && polygonIntersectsCounty(
                             w.getPolygonXs(), w.getPolygonYs(),
@@ -285,6 +289,13 @@ public class WarnGen {
         this.tornadoTag = text.contains("TORNADO...POSSIBLE");
         this.observedHail = text.contains("HAIL THREAT...OBSERVED");
         this.observedWind = text.contains("WIND THREAT...OBSERVED");
+        if (prod == 16) {
+            for (int probability : new int[]{5, 20, 40, 60, 80, 95}) {
+                if (text.contains("PROBABILITY OF WATCH ISSUANCE..." + probability + " PERCENT")) {
+                    this.selectedMesoscaleDiscussionProbability = probability;
+                }
+            }
+        }
 
         if      (text.contains("MAX WIND GUST...100")) this.selectedWind = 5;
         else if (text.contains("MAX WIND GUST...90")) this.selectedWind = 4;
@@ -591,6 +602,7 @@ public class WarnGen {
                 case 3 -> 13;
                 case 4 -> 14;
                 case 5 -> 15;
+                case 6 -> 16;
                 default -> 11;
             };
         }
@@ -599,7 +611,7 @@ public class WarnGen {
 
     private void syncProductSelectionForMode() {
         if (isSpcWatchMode()) {
-            if (selectedProduct < 0 || selectedProduct > 5) {
+            if (selectedProduct < 0 || selectedProduct > 6) {
                 selectedProduct = 1;
             }
             if (isSpcCycloneMode()) {
@@ -898,7 +910,7 @@ public class WarnGen {
 
     private void renderCyclonePolygonAndCursor(GuiGraphics g, Font font) {
         if (polyVertexCount > 0) {
-            if (polyCreated && polyVertexCount >= 3 && warnedAreaVisible) {
+            if (polyCreated && polyVertexCount >= 3 && warnedAreaVisible && selectedProduct != 6) {
                 renderPolygonDots(g, font);
             }
             int lineCount = polyCreated ? polyVertexCount : (polyVertexCount - 1);
@@ -985,6 +997,9 @@ public class WarnGen {
         selectedCycloneSurge = 1;
         selectedCycloneCTAs.clear();
         selectedCycloneCTAs.add(0);
+
+        selectedMesoscaleDiscussionType = 0;
+        selectedMesoscaleDiscussionProbability = 5;
 
         warningDurationMinutes = 1;
         durationDropdownOpen = false;
@@ -1596,7 +1611,7 @@ public class WarnGen {
         int cx = ox + CONTENT_X;
 
         if (isSpcWatchMode()) {
-            g.drawString(font, isSpcCycloneMode() ? "Cyclone Polygon Selection" : "Watch County Selection", cx, cy, TEXT_NORMAL, false);
+            g.drawString(font, selectedProduct == 6 ? "Discussion Polygon Selection" : isSpcCycloneMode() ? "Cyclone Polygon Selection" : "Watch County Selection", cx, cy, TEXT_NORMAL, false);
             int rowY = cy + fh(font) + 4;
             flatBtn(g, font, cx, rowY, 95, 14, isSpcCycloneMode() ? "Clear Polygon" : "Clear Selection", "reset_tracking");
             cy = rowY + 18;
@@ -1705,7 +1720,8 @@ public class WarnGen {
                     "Flash Flood Watch",
                     "Winter Storm Watch",
                     "Tropical Storm Watch/Warning (Polygon)",
-                    "Hurricane Watch/Warning (Polygon)"
+                    "Hurricane Watch/Warning (Polygon)",
+                    "Mesoscale Discussion (Polygon)"
             };
             for (int i = 0; i < spcProducts.length; i++) {
                 drawRadio(g, font, cx + 4, cy + 4, selectedProduct == i, spcProducts[i], "product_" + i);
@@ -1720,6 +1736,7 @@ public class WarnGen {
         String[] products = new String[]{
                 "Tornado",
                 "Severe Thunderstorm",
+                "Special Weather Statement",
                 "Special Weather Statement",
                 "Flash Flood Warning",
                 "Other:"
@@ -1828,6 +1845,26 @@ public class WarnGen {
                 drawListOption(g, font, cx, cy, listWidth, selectedCycloneCTAs.contains(0), "Mariners remain in port / seek safe harbor immediately", "cyc_cta_0"); cy += fh(font) + 2;
                 drawListOption(g, font, cx, cy, listWidth, selectedCycloneCTAs.contains(1), "Complete all coastal storm preparations and secure loose objects", "cyc_cta_1"); cy += fh(font) + 2;
                 drawListOption(g, font, cx, cy, listWidth, selectedCycloneCTAs.contains(2), "Heed evacuation orders from local emergency officials", "cyc_cta_2"); cy += fh(font) + 2;
+
+                cy += 4; sep(g, ox, cy); cy += 4;
+                return cy;
+            }
+
+            if (selectedProduct == 6) {
+                cy += 4;
+                g.drawString(font, "MESOSCALE DISCUSSION TYPE", cx, cy, PANEL_TITLE, false);
+                cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedMesoscaleDiscussionType == 0, "SEVERE POTENTIAL", "meso_disc_type_0"); cy += fh(font) + 2;
+
+                cy += 4;
+                g.drawString(font, "WATCH PROBABILITY", cx, cy, PANEL_TITLE, false);
+                cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedMesoscaleDiscussionProbability == 5, "5% chance of watch", "meso_disc_prob_5"); cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedMesoscaleDiscussionProbability == 20, "20% chance of watch", "meso_disc_prob_20"); cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedMesoscaleDiscussionProbability == 40, "40% chance of watch", "meso_disc_prob_40"); cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedMesoscaleDiscussionProbability == 60, "60% chance of watch", "meso_disc_prob_60"); cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedMesoscaleDiscussionProbability == 80, "80% chance of watch", "meso_disc_prob_80"); cy += fh(font) + 2;
+                drawListOption(g, font, cx, cy, listWidth, selectedMesoscaleDiscussionProbability == 95, "95% chance of watch", "meso_disc_prob_95"); cy += fh(font) + 2;
 
                 cy += 4; sep(g, ox, cy); cy += 4;
                 return cy;
@@ -2266,7 +2303,9 @@ public class WarnGen {
         g.pose().pushMatrix();
         g.pose().scale(PANEL_SCALE, PANEL_SCALE);
         String s;
-        if (isSpcCycloneMode()) {
+        if (isSpcWatchMode() && selectedProduct == 6) {
+            s = "Warngen (SPC Discussion - " + polyVertexCount + " vertices)";
+        } else if (isSpcCycloneMode()) {
             s = "Warngen (SPC Cyclone - " + polyVertexCount + " vertices)";
         } else if (isSpcWatchMode()) {
             s = "Warngen (SPC - " + selectedWatchCountyIds.size() + " counties)";
@@ -2514,6 +2553,14 @@ public class WarnGen {
                             if (!selectedCycloneCTAs.remove(idx)) {
                                 selectedCycloneCTAs.add(idx);
                             }
+                            return true;
+                        }
+                        if (id.startsWith("meso_disc_type_")) {
+                            selectedMesoscaleDiscussionType = Integer.parseInt(id.substring(15));
+                            return true;
+                        }
+                        if (id.startsWith("meso_disc_prob_")) {
+                            selectedMesoscaleDiscussionProbability = Integer.parseInt(id.substring(15));
                             return true;
                         }
                         if (id.startsWith("wtype_")) {

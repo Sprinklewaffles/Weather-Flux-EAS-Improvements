@@ -14,6 +14,7 @@ import java.util.*;
 public class WarningTextGenerator {
 
     private static int nextSpcWatchNumber = 701;
+    private static int nextSpcDiscussionNumber = 1;
     private static int nextWfoEventNumber = 1;
     private static int nextWmoSeqNumber = 280;
 
@@ -75,6 +76,9 @@ public class WarningTextGenerator {
         List<WorldCanvasData.Town> impactedTowns = findImpactedTowns();
 
         if (warnGen.isSpcWatchMode()) {
+            if (warnGen.selectedProduct == 6) {
+                return generateSpcDiscussionBulletin(impactedCounties);
+            }
             return generateSpcWatchBulletin(impactedCounties);
         }
 
@@ -350,6 +354,67 @@ public class WarningTextGenerator {
         sb.append(formatCountyColumns(impactedCounties)).append("\n\n");
         sb.append("$$\n");
 
+        return sb.toString();
+    }
+
+    private String generateSpcDiscussionBulletin(List<WorldCanvasData.County> impactedCounties) {
+        int discussionNum = nextSpcDiscussionNumber++;
+        ZonedDateTime nowUtc = Instant.now().atZone(ZoneOffset.UTC);
+        ZonedDateTime endUtc = (warnGen.isEditingWarning() && warnGen.getEditingExpiresTimeMs() > 0L)
+                ? Instant.ofEpochMilli(warnGen.getEditingExpiresTimeMs()).atZone(ZoneOffset.UTC)
+                : nowUtc.plusMinutes(warnGen.getEffectiveDurationMinutes());
+
+        String wmoTimestamp = nowUtc.format(DateTimeFormatter.ofPattern("ddHHmm"));
+        String validEnd = endUtc.format(DateTimeFormatter.ofPattern("ddHHmm"));
+        String issued = nowUtc.format(DateTimeFormatter.ofPattern("HHmm 'UTC' EEE MMM d yyyy", Locale.ENGLISH));
+        String office4 = "K" + getOffice3LetterCode();
+        int probability = warnGen.selectedMesoscaleDiscussionProbability;
+
+        StringBuilder areas = new StringBuilder();
+        for (WorldCanvasData.County c : impactedCounties) {
+            if (areas.length() > 0) areas.append("...");
+            areas.append(c.name.trim());
+        }
+        if (areas.length() == 0) {
+            areas.append("Unincorporated Overworld Sector near X: ").append(Math.round(warnGen.getCurrentStormX()))
+                    .append(", Z: ").append(Math.round(warnGen.getCurrentStormZ()));
+        }
+
+        String outlook;
+        if (probability >= 80) {
+            outlook = "A watch is likely.";
+        } else if (probability >= 40) {
+            outlook = "A watch may be needed.";
+        } else {
+            outlook = "A watch is unlikely at this time.";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("ACUS11 ").append(office4).append(" ").append(wmoTimestamp).append("\n");
+        sb.append("SWOMCD\n");
+        sb.append("SPC MCD ").append(wmoTimestamp).append("\n\n");
+        sb.append(String.format("Mesoscale Discussion %04d\n", discussionNum));
+        sb.append("NWS Storm Prediction Center ").append(resolveSpcOfficeName()).append("\n");
+        sb.append(issued).append("\n\n");
+        sb.append(wrapParagraph("Areas affected..." + areas, 66)).append("\n\n");
+        sb.append("Concerning...Severe potential...\n\n");
+        sb.append("Valid ").append(wmoTimestamp).append("Z - ").append(validEnd).append("Z\n\n");
+        sb.append("Probability of Watch Issuance...").append(probability).append(" percent\n\n");
+        sb.append(wrapParagraph("SUMMARY...Severe potential is being monitored across the discussion area. " + outlook, 66)).append("\n\n");
+        sb.append(wrapParagraph("DISCUSSION...Trends in radar and observations are being monitored for an increase in the severe weather threat. Persons in and near the discussion area should stay alert for later watches and warnings.", 66)).append("\n\n");
+        sb.append("..!**NAME/INITIALS**!\n\n");
+
+        double[][] effPoly = warnGen.buildEffectivePolygon();
+        if (effPoly != null && effPoly[0].length >= 3) {
+            sb.append("POLY...XZ");
+            for (int i = 0; i < effPoly[0].length; i++) {
+                if (Double.isNaN(effPoly[0][i]) || Double.isNaN(effPoly[1][i])) continue;
+                sb.append(" ").append(Math.round(effPoly[0][i])).append(" ").append(Math.round(effPoly[1][i]));
+            }
+            sb.append("\n\n");
+        }
+
+        sb.append("$$\n");
         return sb.toString();
     }
 

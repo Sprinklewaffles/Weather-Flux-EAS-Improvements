@@ -252,7 +252,7 @@ public final class ServerActiveWarnings {
     }
 
     public static void triggerRadiosImmediately(ServerLevel level, ActiveWarning warning) {
-        if (level == null || warning == null) return;
+        if (level == null || warning == null || warning.productType() == 16) return;
 
         double minX = Double.POSITIVE_INFINITY, maxX = Double.NEGATIVE_INFINITY;
         double minZ = Double.POSITIVE_INFINITY, maxZ = Double.NEGATIVE_INFINITY;
@@ -340,6 +340,9 @@ public final class ServerActiveWarnings {
         if (!isPointInPolygon(x, z, w.polyXs(), w.polyZs())) {
             return false;
         }
+        if (w.productType() == 16) {
+            return true;
+        }
         if (w.productType() == 14 || w.productType() == 15) {
             return !isInsideAnyCounty(x, z);
         }
@@ -423,7 +426,7 @@ public final class ServerActiveWarnings {
         cleanupExpired();
         for (int i = ACTIVE.size() - 1; i >= 0; i--) {
             ActiveWarning w = ACTIVE.get(i);
-            if (isCoveredByWarning(x, z, w)) {
+            if (w.productType() != 16 && isCoveredByWarning(x, z, w)) {
                 return w;
             }
         }
