@@ -102,6 +102,10 @@ public class WarnGen {
     public Set<Integer> selectedCycloneCTAs = new LinkedHashSet<>(List.of(0));
 
     public int selectedMesoscaleDiscussionType = 0;
+    public static final String[] MESO_DISC_TYPES = {
+            "Severe potential",
+            "Watch discussion"
+    };
     public int selectedMesoscaleDiscussionProbability = 5;
 
     private int     phase      = 0;
@@ -290,6 +294,11 @@ public class WarnGen {
         this.observedHail = text.contains("HAIL THREAT...OBSERVED");
         this.observedWind = text.contains("WIND THREAT...OBSERVED");
         if (prod == 16) {
+            for (int i = 0; i < MESO_DISC_TYPES.length; i++) {
+                if (text.contains("CONCERNING..." + MESO_DISC_TYPES[i].toUpperCase(Locale.ROOT) + "...")) {
+                    this.selectedMesoscaleDiscussionType = i;
+                }
+            }
             for (int probability : new int[]{5, 20, 40, 60, 80, 95}) {
                 if (text.contains("PROBABILITY OF WATCH ISSUANCE..." + probability + " PERCENT")) {
                     this.selectedMesoscaleDiscussionProbability = probability;
@@ -1854,7 +1863,10 @@ public class WarnGen {
                 cy += 4;
                 g.drawString(font, "MESOSCALE DISCUSSION TYPE", cx, cy, PANEL_TITLE, false);
                 cy += fh(font) + 2;
-                drawListOption(g, font, cx, cy, listWidth, selectedMesoscaleDiscussionType == 0, "SEVERE POTENTIAL", "meso_disc_type_0"); cy += fh(font) + 2;
+                for (int i = 0; i < MESO_DISC_TYPES.length; i++) {
+                    drawListOption(g, font, cx, cy, listWidth, selectedMesoscaleDiscussionType == i, MESO_DISC_TYPES[i].toUpperCase(Locale.ROOT), "meso_disc_type_" + i);
+                    cy += fh(font) + 2;
+                }
 
                 cy += 4;
                 g.drawString(font, "WATCH PROBABILITY", cx, cy, PANEL_TITLE, false);

@@ -389,6 +389,8 @@ public class WarningTextGenerator {
             outlook = "A watch is unlikely at this time.";
         }
 
+        String type = WarnGen.MESO_DISC_TYPES[warnGen.selectedMesoscaleDiscussionType];
+
         StringBuilder sb = new StringBuilder();
         sb.append("ACUS11 ").append(office4).append(" ").append(wmoTimestamp).append("\n");
         sb.append("SWOMCD\n");
@@ -397,11 +399,15 @@ public class WarningTextGenerator {
         sb.append("NWS Storm Prediction Center ").append(resolveSpcOfficeName()).append("\n");
         sb.append(issued).append("\n\n");
         sb.append(wrapParagraph("Areas affected..." + areas, 66)).append("\n\n");
-        sb.append("Concerning...Severe potential...\n\n");
+        sb.append("Concerning...").append(type).append("...\n\n");
         sb.append("Valid ").append(wmoTimestamp).append("Z - ").append(validEnd).append("Z\n\n");
         sb.append("Probability of Watch Issuance...").append(probability).append(" percent\n\n");
-        sb.append(wrapParagraph("SUMMARY...Severe potential is being monitored across the discussion area. " + outlook, 66)).append("\n\n");
-        sb.append(wrapParagraph("DISCUSSION...Trends in radar and observations are being monitored for an increase in the severe weather threat. Persons in and near the discussion area should stay alert for later watches and warnings.", 66)).append("\n\n");
+        if (type.equals("Watch discussion")) {
+            sb.append("DISCUSSION...TYPE YOUR ALERT HERE\n\n");
+        } else {
+            sb.append(wrapParagraph("SUMMARY..." + type + " is being monitored across the discussion area. " + outlook, 66)).append("\n\n");
+            sb.append(wrapParagraph("DISCUSSION...Trends in radar and observations are being monitored for changes in the " + type.toLowerCase(Locale.ROOT) + ". Persons in and near the discussion area should stay alert for later watches and warnings.", 66)).append("\n\n");
+        }
         sb.append("..!**NAME/INITIALS**!\n\n");
 
         double[][] effPoly = warnGen.buildEffectivePolygon();
@@ -720,7 +726,7 @@ public class WarningTextGenerator {
         return out.toString();
     }
 
-    private String wrapParagraph(String text, int maxCols) {
+    String wrapParagraph(String text, int maxCols) {
         StringBuilder out = new StringBuilder();
         String[] tokens = text.split(" ");
         int lineLen = 0;

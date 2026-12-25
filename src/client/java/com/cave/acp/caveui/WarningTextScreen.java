@@ -45,6 +45,9 @@ public class WarningTextScreen {
     private int resizeMode = 0;
 
     private final boolean customSpsEditable;
+    private final boolean customMesoEditable;
+    private String mesoTemplate = "";
+    private String customMesoInput = "";
     private String customBodyInput = "STRONG TO GUSTY WINDS AND BRIEF HEAVY RAINFALL ARE MOVING ACROSS THE AREA.";
     private String customHazardInput = "GUSTY WINDS UP TO 45 MPH AND SMALL HAIL.";
     private String customSourceInput = "";
@@ -76,7 +79,14 @@ public class WarningTextScreen {
                 && wg.selectedSpsMode == 1
                 && canCustomSps);
 
-        if (this.customSpsEditable) {
+        this.customMesoEditable = wg.isSpcWatchMode()
+                && wg.selectedProduct == 6
+                && WarnGen.MESO_DISC_TYPES[wg.selectedMesoscaleDiscussionType].equals("Watch discussion");
+
+        if (this.customMesoEditable) {
+            this.mesoTemplate = generator.insertPlayerName(generator.generateWarningText(), issuanceHelper.getPlayerName());
+            rebuildCustomSpsText();
+        } else if (this.customSpsEditable) {
             this.cursorPos = customBodyInput.length();
             this.selectionAnchor = this.cursorPos;
             rebuildCustomSpsText();
@@ -87,6 +97,12 @@ public class WarningTextScreen {
     }
 
     private void rebuildCustomSpsText() {
+        if (customMesoEditable) {
+            String message = customMesoInput.isBlank() ? "TYPE YOUR ALERT HERE" : customMesoInput.trim();
+            this.warningText = mesoTemplate.replace("DISCUSSION...TYPE YOUR ALERT HERE",
+                    generator.wrapParagraph("DISCUSSION..." + message, 66));
+            return;
+        }
         this.warningText = generator.buildCustomSpsBulletin(
                 customBodyInput,
                 customHazardInput,
@@ -96,6 +112,7 @@ public class WarningTextScreen {
     }
 
     private int getCustomEditorHeight() {
+        if (customMesoEditable) return 32;
         return customSpsEditable ? 104 : 0;
     }
 
@@ -127,7 +144,8 @@ public class WarningTextScreen {
         g.fill(ox, oy + panelH - 1, ox + panelW, oy + panelH, PANEL_BDR);
 
         g.fill(ox + 1, oy + 1, ox + panelW - 1, oy + TITLE_H, PANEL_TITLE);
-        String title = customSpsEditable ? "Warning Text - Custom Special Weather Statement" : "Warning Text";
+        String title = customSpsEditable ? "Warning Text - Custom Special Weather Statement"
+                : customMesoEditable ? "Warning Text - Watch Discussion" : "Warning Text";
         g.drawString(this.font, title, ox + 5, oy + (TITLE_H - fh(this.font)) / 2, WHITE, false);
 
         int cbX = ox + panelW - 13;
@@ -140,6 +158,8 @@ public class WarningTextScreen {
 
         if (customSpsEditable) {
             renderCustomSpsFields(g, ox, oy + TITLE_H + 3, panelW - 8);
+        } else if (customMesoEditable) {
+            drawInputField(g, 0, ox + 4, oy + TITLE_H + 3, panelW - 16, 13, "DISCUSSION... (required):", customMesoInput, true);
         }
 
         int contentTop = oy + TITLE_H + getCustomEditorHeight();
@@ -361,10 +381,10 @@ public class WarningTextScreen {
             return true;
         }
 
-        if (customSpsEditable && panelLY >= TITLE_H + 3 && panelLY < TITLE_H + getCustomEditorHeight()) {
+        if ((customSpsEditable || customMesoEditable) && panelLY >= TITLE_H + 3 && panelLY < TITLE_H + getCustomEditorHeight()) {
             double relY = panelLY - (TITLE_H + 3);
             int idx = (int)(relY / 24.0);
-            if (idx >= 0 && idx <= 3 && button == 0) {
+            if (idx >= 0 && idx <= (customMesoEditable ? 0 : 3) && button == 0) {
                 int clickedIdx = getCharIndexAtPanelX(idx, panelLX);
                 focusField(idx, clickedIdx, false);
                 selectingText = true;
@@ -388,7 +408,7 @@ public class WarningTextScreen {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (!open || !customSpsEditable || showingConfirmation) return false;
+        if (!open || !(customSpsEditable || customMesoEditable) || showingConfirmation) return false;
 
         boolean ctrl = (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
         boolean shift = (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
@@ -397,16 +417,16 @@ public class WarningTextScreen {
         cursorPos = clamp(cursorPos, 0, len);
         selectionAnchor = clamp(selectionAnchor, 0, len);
 
-        if (keyCode == GLFW.GLFW_KEY_TAB) {
+        if (keyCode == GLFW.GLFW_KEY_TAB && customSpsEditable) {
             int nextField = shift ? (activeInputField + 3) % 4 : (activeInputField + 1) % 4;
             focusField(nextField, getFieldValue(nextField).length(), false);
             selectionAnchor = 0;
             return true;
         }
 
-         /**
+        /**
          * Ctrl + A
-          */
+         */
         if (ctrl && keyCode == GLFW.GLFW_KEY_A) {
             selectionAnchor = 0;
             cursorPos = len;
@@ -513,7 +533,7 @@ public class WarningTextScreen {
     }
 
     public boolean charTyped(char codePoint, int modifiers) {
-        if (!open || !customSpsEditable || showingConfirmation) return false;
+        if (!open || !(customSpsEditable || customMesoEditable) || showingConfirmation) return false;
         if (codePoint >= 32 && codePoint != 127) {
             replaceSelection(String.valueOf(codePoint));
             return true;
@@ -536,7 +556,7 @@ public class WarningTextScreen {
 
     private String getFieldValue(int fieldIdx) {
         return switch (fieldIdx) {
-            case 0 -> customBodyInput;
+            case 0 -> customMesoEditable ? customMesoInput : customBodyInput;
             case 1 -> customHazardInput;
             case 2 -> customSourceInput;
             case 3 -> customImpactInput;
@@ -550,7 +570,10 @@ public class WarningTextScreen {
 
     private void setActiveFieldValue(String val) {
         switch (activeInputField) {
-            case 0 -> customBodyInput = val;
+            case 0 -> {
+                if (customMesoEditable) customMesoInput = val;
+                else customBodyInput = val;
+            }
             case 1 -> customHazardInput = val;
             case 2 -> customSourceInput = val;
             case 3 -> customImpactInput = val;
@@ -558,7 +581,7 @@ public class WarningTextScreen {
     }
 
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        if (selectingText && customSpsEditable && button == 0) {
+        if (selectingText && (customSpsEditable || customMesoEditable) && button == 0) {
             double panelLX = (mouseX - panelX) / PANEL_SCALE;
             int idx = getCharIndexAtPanelX(activeInputField, panelLX);
             cursorPos = idx;
@@ -717,6 +740,18 @@ public class WarningTextScreen {
                 showingConfirmation = false;
                 return;
             }
+        }
+
+        if (customMesoEditable && customMesoInput.isBlank()) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.player != null) {
+                mc.player.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal("§c[AWIPS] Type your discussion before issuing."),
+                        false
+                );
+            }
+            showingConfirmation = false;
+            return;
         }
 
         boolean success = issuanceHelper.issueWarning(warningText);
