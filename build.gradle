@@ -35,7 +35,7 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
 
     // WeatherFlux
-    modImplementation files('libs/weatherflux-2.0.0-alpha.5.jar')
+    modImplementation files('libs/weatherflux-2.0.0-alpha.6.jar')
 
     // NightConfig dependencies required by WeatherFlux
     modImplementation include("com.electronwill.night-config:core:3.8.3")

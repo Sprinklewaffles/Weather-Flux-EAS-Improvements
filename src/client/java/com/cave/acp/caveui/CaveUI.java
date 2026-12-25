@@ -77,7 +77,7 @@ public class CaveUI extends Screen {
             { "Preferences...", "Localization", "Performance" },
             { "WarnGen", "NSharp", "Product Browser", "Text Workstation", "Graph Editor" },
             { "GFS", "NAM", "HRRR", "RAP", "ECMWF", "HRDPS" },
-            { "Reflectivity", "Velocity", "Wind Speed", "Cloud Coverage", "CAPE", "0-6 km Shear", "0-1 km Helicity", "Significant Tornado Parameter" },
+            { "Reflectivity", "Velocity", "Cloud Coverage", "CAPE", "0-6 km Shear", "0-1 km Helicity", "Significant Tornado Parameter" },
             { "Political", "County", "States", "Highways", "Cities" }
     };
 

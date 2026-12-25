@@ -33,9 +33,9 @@ public class WarnGen {
     private static final double FRAME_INTERVAL_SECONDS = 15.0;
     public static final long FRAME_INTERVAL_TICKS      = 300L;
     private static final double VECTOR_LENGTH_SCALE    = 2.5;
-    private static final double POLY_LENGTH_SCALE      = 2.5;
-    private static final double POLY_HALF_W_START      = 300.0;
-    private static final double POLY_HALF_W_END        = 450.0;
+    private static final double POLY_LENGTH_SCALE      = 2.75;
+    private static final double POLY_HALF_W_START      = 450.0;
+    private static final double POLY_HALF_W_END        = 600.0;
     private static final int    MAX_POLY_VERTS         = 32;
     private static final int    DOT_SPACING            = 8;
     private static final int    VERTEX_HIT_RADIUS      = 6;
@@ -286,13 +286,13 @@ public class WarnGen {
         this.observedHail = text.contains("HAIL THREAT...OBSERVED");
         this.observedWind = text.contains("WIND THREAT...OBSERVED");
 
-        if (text.contains("MAX WIND GUST...100")) this.selectedWind = 5;
+        if      (text.contains("MAX WIND GUST...100")) this.selectedWind = 5;
         else if (text.contains("MAX WIND GUST...90")) this.selectedWind = 4;
         else if (text.contains("MAX WIND GUST...80")) this.selectedWind = 3;
         else if (text.contains("MAX WIND GUST...70")) this.selectedWind = 2;
         else if (text.contains("MAX WIND GUST...60")) this.selectedWind = 1;
 
-        if (text.contains("MAX HAIL SIZE...5.00")) this.selectedHail = 12;
+        if      (text.contains("MAX HAIL SIZE...5.00")) this.selectedHail = 12;
         else if (text.contains("MAX HAIL SIZE...4.50")) this.selectedHail = 11;
         else if (text.contains("MAX HAIL SIZE...4.00")) this.selectedHail = 10;
         else if (text.contains("MAX HAIL SIZE...3.00")) this.selectedHail = 9;
@@ -1617,7 +1617,7 @@ public class WarnGen {
         flatBtn(g, font, col1, rowY, 60, 14, "Reset", "reset_tracking");
 
         drawCheckbox(g, font, col2, rowY, selectedTrackType == 0, "Single Storm", "track_0");
-        drawCheckbox(g, font, col2, rowY + 14, selectedTrackType == 1, "Line of Storms", "track_1");
+        drawCheckboxDisabled(g, font, col2, rowY + 14, false, "Line of Storms");
 
         drawCheckbox(g, font, col3, rowY, selectedEditMode == 0, "Box", "edit_0");
         drawCheckbox(g, font, col3, rowY + 14, selectedEditMode == 1, "Track", "edit_1");
@@ -2613,7 +2613,7 @@ public class WarnGen {
                         if (id.equals("warned_visible")) { warnedAreaVisible = !warnedAreaVisible; return true; }
                         if (id.equals("reset_tracking")) { resetState(); return true; }
                         if (id.equals("track_0")) { selectedTrackType = 0; isLineOfStorms = false; return true; }
-                        if (id.equals("track_1")) { selectedTrackType = 1; isLineOfStorms = true; if (phase == 0) { freeDotX = radarPanX; freeDotY = radarPanY; } return true; }
+                        if (id.equals("track_1")) { selectedTrackType = 0; isLineOfStorms = false; return true; }
                         if (id.equals("edit_0")) { selectedEditMode = 0; return true; }
                         if (id.equals("edit_1")) { selectedEditMode = 1; return true; }
                         if (id.equals("edit_2")) { selectedEditMode = 2; return true; }
